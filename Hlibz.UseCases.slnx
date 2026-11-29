@@ -7,9 +7,11 @@
   <Folder Name="/src/">
     <Project Path="src/Hlibz.UseCases/Hlibz.UseCases.csproj" />
     <Project Path="src/Hlibz.UseCases.Generators/Hlibz.UseCases.Generators.csproj" />
+    <Project Path="src/Hlibz.UseCases.Mcp/Hlibz.UseCases.Mcp.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Hlibz.UseCases.Tests/Hlibz.UseCases.Tests.csproj" />
     <Project Path="tests/Hlibz.UseCases.Generators.Tests/Hlibz.UseCases.Generators.Tests.csproj" />
+    <Project Path="tests/Hlibz.UseCases.Mcp.Tests/Hlibz.UseCases.Mcp.Tests.csproj" />
   </Folder>
 </Solution>

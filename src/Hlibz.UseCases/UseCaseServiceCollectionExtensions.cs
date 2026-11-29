@@ -85,6 +85,79 @@ public static class UseCaseServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers a filter, as <see cref="AddUseCaseFilter{TFilter}(IServiceCollection)"/> does,
+    /// that says which ambient errors it can fail each use case with, so adapters can document
+    /// them (<see cref="IUseCaseCatalog.ErrorsOf"/>): an OpenAPI document's responses, an MCP tool's
+    /// errors.
+    /// </summary>
+    /// <typeparam name="TFilter">The filter.</typeparam>
+    /// <param name="services">The services.</param>
+    /// <param name="errors">
+    /// The <see cref="AmbientError"/> types the filter can fail a use case with, none for a use
+    /// case it never fails. Called once per use case, whenever an adapter asks.
+    /// </param>
+    /// <returns><paramref name="services"/>, for chaining.</returns>
+    /// <example>
+    /// <code>
+    /// services.AddUseCaseFilter&lt;AdminOnlyFilter&gt;(useCase =&gt;
+    ///     useCase.UseCaseType.IsDefined(typeof(AdminOnlyAttribute)) ? [typeof(Forbidden)] : []);
+    /// </code>
+    /// </example>
+    public static IServiceCollection AddUseCaseFilter<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TFilter>(
+        this IServiceCollection services,
+        Func<UseCaseDescriptor, IEnumerable<Type>> errors)
+        where TFilter : class, IUseCaseFilter
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(errors);
+        RegistryOf(services).AddFilterErrors(typeof(TFilter), errors);
+        return services.AddUseCaseFilter<TFilter>();
+    }
+
+    /// <summary>
+    /// Registers a filter that answers a use case whose work lost a race with another writer
+    /// with the ambient <see cref="ConcurrencyConflict"/> (a retryable failure) instead of letting
+    /// the exception escape, and declares it for every use case. Which exceptions mean a lost
+    /// race is the persistence's business: register an
+    /// <see cref="IConcurrencyConflictDetector"/> for each (or use the overload taking a
+    /// predicate). Each conflict is logged as a warning.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <returns><paramref name="services"/>, for chaining.</returns>
+    public static IServiceCollection AddConcurrencyConflictFilter(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        if (services.Any(static descriptor => descriptor.ImplementationType == typeof(ConcurrencyConflictFilter)))
+        {
+            return services;
+        }
+
+        return services.AddUseCaseFilter<ConcurrencyConflictFilter>(static _ => [typeof(ConcurrencyConflict)]);
+    }
+
+    /// <summary>
+    /// Registers the concurrency conflict filter, as
+    /// <see cref="AddConcurrencyConflictFilter(IServiceCollection)"/> does, with a detector that
+    /// recognizes conflicts by <paramref name="isConflict"/>.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="isConflict">
+    /// Whether an exception means a lost race, e.g.
+    /// <c>exception =&gt; exception is DbUpdateConcurrencyException</c>.
+    /// </param>
+    /// <returns><paramref name="services"/>, for chaining.</returns>
+    public static IServiceCollection AddConcurrencyConflictFilter(
+        this IServiceCollection services,
+        Func<Exception, bool> isConflict)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(isConflict);
+        services.AddSingleton<IConcurrencyConflictDetector>(new DelegateConcurrencyConflictDetector(isConflict));
+        return services.AddConcurrencyConflictFilter();
+    }
+
     private static bool IsValid(UseCaseOptions options) => options.Validation.MaxDepth > 0;
 
     /// <summary>

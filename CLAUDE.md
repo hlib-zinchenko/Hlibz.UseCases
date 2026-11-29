@@ -4,7 +4,15 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-One NuGet package, `src/Hlibz.UseCases`, with its source generator `src/Hlibz.UseCases.Generators`
+Two NuGet packages released together from one tag. `src/Hlibz.UseCases.Mcp` serves use cases as
+MCP tools (`WithUseCaseTools`: `Internal/UseCaseToolFactory` creates each tool with the options'
+JSON and `Internal/UseCaseToolSchemas`' schema options — the app's transform, strongly-typed IDs as
+their value, Hlibz.XmlDocs.AI's summaries, `Internal/DescribedRuleWriter`'s rules — then adds the
+tool parameters' rules, renames the parameters (`Internal/RenamedParametersTool`) and runs
+`TransformInputSchema`; `Internal/UseCaseToolErrors` is the `IToolErrorSource` answering
+`IUseCaseCatalog.ErrorsOf` for each tool's use case). It depends on Hlibz.Results.Mcp,
+Hlibz.XmlDocs.AI and ModelContextProtocol; the core package never does. Its tests run an in-memory
+server (`tests/Hlibz.UseCases.Mcp.Tests/McpTestServer`). The core package is `src/Hlibz.UseCases`, with its source generator `src/Hlibz.UseCases.Generators`
 packed inside it (`analyzers/dotnet/cs`, plus `buildTransitive/Hlibz.UseCases.targets` that adds it
 to an indirect consumer if the SDK hasn't). Use cases (`IUseCase`), handlers
 (`IUseCaseHandler<TUseCase, TResult, TError>` returning Hlibz.Results 3.0's `Result<TResult, TError>`,
@@ -35,6 +43,11 @@ How it fits together:
   handler declaring its errors (anything else throws `InvalidOperationException`).
 - `UseCaseDescriptor.ErrorSetType` (from `UseCaseRegistration`, written by the generator) is the
   handler's `TError`, for adapters; `ErrorSetDescriptor.For` (Hlibz.Results) lists its errors.
+  `IUseCaseCatalog.ErrorsOf` adds `ValidationFailed` and the ambient errors filters declare
+  (`AddUseCaseFilter<TFilter>(errors)`, kept by the registry; a non-ambient one throws).
+  `AddConcurrencyConflictFilter` registers `Internal/ConcurrencyConflictFilter` (once), which
+  turns an exception an `IConcurrencyConflictDetector` recognizes into `ConcurrencyConflict` and
+  declares it for every use case.
 - `Internal/ValidationEngine` is a port of Microsoft.Extensions.Validation's rules (see its
   remarks): keep it in step, and keep `tests/Hlibz.UseCases.Tests/ParityTests.cs` green, which
   runs the same models through both engines. `Internal/RuleAttributes` reads property and record

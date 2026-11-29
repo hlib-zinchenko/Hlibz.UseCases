@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup Label="NuGet metadata">
+    <PackageId>Hlibz.UseCases.Mcp</PackageId>
+    <Description>Serves Hlibz.UseCases use cases as MCP tools (MCP C# SDK): WithUseCaseTools registers your [McpServerTool] methods with schema options WithToolsFromAssembly can't take, so their input and output schemas say what the use cases check, in the same words as Hlibz.OpenApi's documents: strongly-typed IDs as the value they wrap (a uuid string), XML summaries as descriptions (Hlibz.XmlDocs.AI), and every IDescribedRule and [RuleSummary] as JSON Schema keywords and a sentence, on types, properties, record parameters and tool parameters. Optionally names the tool parameters by a naming policy (snake_case). Each tool lists the errors its use case can fail with (its error set, ValidationFailed, the filters' ambient errors) for Hlibz.Results.Mcp, so no tool declares its own.</Description>
+    <PackageTags>use-cases;mcp;model-context-protocol;ai;tools;json-schema;validation;hlibz</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Hlibz.UseCases\Hlibz.UseCases.csproj" />
+    <PackageReference Include="Hlibz.Results.Mcp" />
+    <PackageReference Include="Hlibz.XmlDocs.AI" />
+    <PackageReference Include="ModelContextProtocol" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Hlibz.UseCases.Mcp.Tests" />
+  </ItemGroup>
+
+</Project>

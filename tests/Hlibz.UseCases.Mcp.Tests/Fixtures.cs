@@ -1,0 +1,107 @@
+using System.Text.Json.Serialization;
+
+namespace Hlibz.UseCases.Mcp.Tests;
+
+/// <summary>A city's id.</summary>
+[JsonConverter(typeof(CityIdConverter))]
+public readonly record struct CityId(Guid Value);
+
+public sealed class CityIdConverter : JsonConverter<CityId>
+{
+    public override CityId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        new(reader.GetGuid());
+
+    public override void Write(Utf8JsonWriter writer, CityId value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.Value);
+}
+
+/// <summary>A two-letter country code.</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+public sealed class CountryCodeAttribute : ValidationAttribute, IDescribedRule
+{
+    public override bool IsValid(object? value) => value is not string code || code.Length == 2;
+
+    public void Describe(RuleDescription rule)
+    {
+        rule.Pattern = "^[A-Z]{2}$";
+        rule.AddText("A two-letter ISO country code.");
+    }
+}
+
+/// <summary>A city as a tool returns it.</summary>
+/// <param name="Id">The city's id.</param>
+/// <param name="Name">The city's name.</param>
+public sealed record CityDto(CityId Id, string Name);
+
+/// <summary>A city to rename.</summary>
+/// <param name="CityId">The city to rename.</param>
+/// <param name="NewName">The name it gets.</param>
+/// <param name="CountryCode">The country it is in.</param>
+public sealed record RenameCityCommand(
+    CityId CityId,
+    [property: Required, MaxLength(40)] string NewName,
+    [property: CountryCode] string? CountryCode) : IUseCase;
+
+[Error("city_not_found", ResultStatus.NotFound, "The city doesn't exist.")]
+public sealed record CityNotFound(CityId CityId) : Error;
+
+public union RenameCityError(CityNotFound);
+
+public interface IRenameCityCommandHandler : IUseCaseHandler<RenameCityCommand, CityDto, RenameCityError>;
+
+internal sealed class RenameCityCommandHandler : IRenameCityCommandHandler
+{
+    public Task<Result<CityDto, RenameCityError>> HandleAsync(
+        RenameCityCommand useCase,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<Result<CityDto, RenameCityError>>(useCase.CityId.Value == Guid.Empty
+            ? new CityNotFound(useCase.CityId)
+            : new CityDto(useCase.CityId, useCase.NewName));
+}
+
+public sealed record PingQuery : IUseCase;
+
+public interface IPingQueryHandler : IUseCaseHandler<PingQuery, string>;
+
+internal sealed class PingQueryHandler : IPingQueryHandler
+{
+    public Task<Result<string>> HandleAsync(PingQuery useCase, CancellationToken cancellationToken = default) =>
+        Task.FromResult<Result<string>>("pong");
+}
+
+[McpServerToolType]
+public static class CityTools
+{
+    [McpServerTool(Name = "rename_city", UseStructuredContent = true)]
+    [Description("Renames a city.")]
+    public static async Task<CityDto> RenameAsync(
+        IRenameCityCommandHandler handler,
+        [Description("The city to rename.")] CityId cityId,
+        string newName,
+        [CountryCode] string? countryCode = null,
+        CancellationToken cancellationToken = default) =>
+        (await handler.HandleAsync(new RenameCityCommand(cityId, newName, countryCode), cancellationToken))
+        .ValueOrThrow();
+
+    [McpServerTool(Name = "rename_city_from", UseStructuredContent = true)]
+    [Description("Renames a city from a command.")]
+    public static async Task<CityDto> RenameFromAsync(
+        IRenameCityCommandHandler handler,
+        RenameCityCommand command,
+        CancellationToken cancellationToken = default) =>
+        (await handler.HandleAsync(command, cancellationToken)).ValueOrThrow();
+
+    [McpServerTool(Name = "ping", ReadOnly = true)]
+    [Description("Answers.")]
+    public static async Task<string> PingAsync(IPingQueryHandler handler, CancellationToken cancellationToken = default) =>
+        (await handler.HandleAsync(new PingQuery(), cancellationToken)).ValueOrThrow();
+
+    [McpServerTool(Name = "echo", ReadOnly = true)]
+    [Description("Echoes without a use case.")]
+    public static string Echo(string text) => text;
+}
+
+internal sealed class NoopFilter : IUseCaseFilter
+{
+    public ValueTask<Result> InvokeAsync(UseCaseContext context, UseCaseFilterDelegate next) => next(context);
+}

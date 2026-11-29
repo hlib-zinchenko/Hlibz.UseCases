@@ -11,6 +11,7 @@ internal sealed class UseCaseRegistry : IUseCaseCatalog
     private readonly List<UseCaseRegistration> _registrations = [];
     private readonly Dictionary<Type, ValidatableType> _validatableTypes = [];
     private readonly Dictionary<Type, UseCaseDescriptor> _byUseCase = [];
+    private readonly List<FilterErrors> _filterErrors = [];
     private List<UseCaseDescriptor>? _useCases;
 
     /// <inheritdoc/>
@@ -81,6 +82,50 @@ internal sealed class UseCaseRegistry : IUseCaseCatalog
         return _byUseCase.GetValueOrDefault(useCaseType);
     }
 
+    /// <inheritdoc/>
+    public IReadOnlyList<Type> ErrorsOf(UseCaseDescriptor useCase)
+    {
+        ArgumentNullException.ThrowIfNull(useCase);
+
+        List<Type> errors = [];
+        if (useCase.ErrorSetType is { } errorSet)
+        {
+            errors.AddRange(ErrorSetDescriptor.For(errorSet).ErrorTypes);
+        }
+
+        if (useCase.CanFailValidation)
+        {
+            errors.Add(typeof(ValidationFailed));
+        }
+
+        foreach (FilterErrors filter in _filterErrors)
+        {
+            foreach (Type error in filter.Errors(useCase) ?? [])
+            {
+                if (error is null || !typeof(AmbientError).IsAssignableFrom(error))
+                {
+                    throw new InvalidOperationException(
+                        $"{filter.FilterType} declares {error?.ToString() ?? "null"} for "
+                        + $"{useCase.UseCaseType}, which isn't an {nameof(AmbientError)}: a filter "
+                        + "can only fail with an ambient error, since a handler declaring its "
+                        + "errors accepts no other.");
+                }
+
+                errors.Add(error);
+            }
+        }
+
+        return [.. errors.Distinct()];
+    }
+
+    /// <summary>
+    /// Records the errors a filter can fail a use case with.
+    /// </summary>
+    /// <param name="filterType">The filter.</param>
+    /// <param name="errors">The ambient errors it can fail each use case with.</param>
+    public void AddFilterErrors(Type filterType, Func<UseCaseDescriptor, IEnumerable<Type>> errors) =>
+        _filterErrors.Add(new FilterErrors(filterType, errors));
+
     /// <summary>
     /// Finds the validatable type for a value's runtime type.
     /// </summary>
@@ -91,4 +136,9 @@ internal sealed class UseCaseRegistry : IUseCaseCatalog
         Type type,
         [NotNullWhen(true)] out ValidatableType? validatable) =>
         _validatableTypes.TryGetValue(type, out validatable);
+
+    /// <summary>The errors one filter declares.</summary>
+    /// <param name="FilterType">The filter.</param>
+    /// <param name="Errors">The ambient errors it can fail each use case with.</param>
+    private sealed record FilterErrors(Type FilterType, Func<UseCaseDescriptor, IEnumerable<Type>> Errors);
 }

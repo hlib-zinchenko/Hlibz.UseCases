@@ -171,6 +171,9 @@ _ = scope.ServiceProvider.GetServices<IUseCaseHandler>().ToList();
 `IUseCaseCatalog` (a singleton) lists the registered use cases: type, handler, result type, error
 set (`ErrorSetType`; `ErrorSetDescriptor.For(type).ErrorTypes` lists its errors) and whether it can
 fail validation, for adapters that describe them (an OpenAPI document, MCP tool schemas).
+`catalog.ErrorsOf(useCase)` lists everything a use case can fail with: its declared errors,
+`ValidationFailed` when it validates, and the ambient errors your filters declare for it (see
+[Filters](#filters)).
 
 ## Validation
 
@@ -245,6 +248,34 @@ handler declaring its errors accepts no other, so any other error from a filter 
 type, the handler type, the scope's services and the cancellation token. Authorization by an
 attribute on the use case, logging and transactions are typical filters.
 
+A filter that can fail says so when you register it, so adapters document the error with every
+use case it applies to (`IUseCaseCatalog.ErrorsOf`: an OpenAPI response, an MCP tool's errors).
+The function gets each use case and returns the ambient error types the filter can fail it with;
+anything that isn't an `AmbientError` throws when an adapter asks:
+
+```csharp
+builder.Services.AddUseCaseFilter<AdminOnlyFilter>(useCase =>
+    useCase.UseCaseType.IsDefined(typeof(AdminOnlyAttribute)) ? [typeof(Forbidden)] : []);
+```
+
+### Concurrency conflicts
+
+`AddConcurrencyConflictFilter` registers a ready-made filter that answers a use case whose work
+lost a race with another writer with `ConcurrencyConflict` (a retryable failure, `409` over HTTP)
+instead of letting the exception escape, logs a warning, and declares the error for every use case.
+Which exceptions mean a lost race is your persistence's business, so you tell it:
+
+```csharp
+builder.Services.AddConcurrencyConflictFilter(exception => exception is DbUpdateConcurrencyException);
+
+// or, where the check needs services or lives in another layer:
+builder.Services.AddSingleton<IConcurrencyConflictDetector, PostgresConflicts>();
+builder.Services.AddConcurrencyConflictFilter();
+```
+
+Register it first, so it wraps the filters after it. Calling it again adds a detector, never a
+second filter.
+
 ## Rules that describe themselves
 
 DataAnnotations' own attributes are understood by OpenAPI generators already; a custom one isn't.
@@ -267,9 +298,10 @@ public sealed class CountryCodeAttribute : ValidationAttribute, IDescribedRule
 `ExclusiveMinimum`/`ExclusiveMaximum`, `MinItems`/`MaxItems`, `UniqueItems`, `NotConst` and a
 `Keywords` object for anything else. A rule with no attribute of its own (a cross-field check in
 `IValidatableObject`, or one only the handler can check) takes `[RuleSummary("...")]` on the type,
-property or parameter. Nothing here depends on OpenAPI: an adapter
-([Hlibz.OpenApi.UseCases](https://www.nuget.org/packages/Hlibz.OpenApi.UseCases) for
-Microsoft.AspNetCore.OpenApi) publishes it.
+property or parameter. Nothing here depends on OpenAPI or MCP: an adapter publishes it,
+[Hlibz.OpenApi.UseCases](https://www.nuget.org/packages/Hlibz.OpenApi.UseCases) into documents
+built with Microsoft.AspNetCore.OpenApi and [Hlibz.UseCases.Mcp](#mcp-tools) into MCP tool input
+schemas, in the same words.
 
 ## OpenAPI
 
@@ -304,6 +336,33 @@ the endpoint's return type (`Result<CityDto, CreateCityError>`), which
 [Hlibz.OpenApi.Results](https://www.nuget.org/packages/Hlibz.OpenApi.Results) documents, each
 error with its data. [Hlibz.Stack](https://github.com/hlib-zinchenko/Hlibz.Stack) shows them
 together.
+
+## MCP tools
+
+[Hlibz.UseCases.Mcp](https://www.nuget.org/packages/Hlibz.UseCases.Mcp), from this repository,
+serves use cases as MCP tools (the MCP C# SDK) with the same contract as the OpenAPI documents:
+
+```bash
+dotnet add package Hlibz.UseCases.Mcp
+```
+
+```csharp
+builder.Services
+    .AddMcpServer()
+    .WithHttpTransport()
+    .WithUseCaseTools([typeof(CityTools).Assembly], tools =>
+        tools.ParameterNamingPolicy = JsonNamingPolicy.SnakeCaseLower)
+    .WithToolErrors(errors => errors.Guide<CityNotFound>("No city has id {city_id}."));
+```
+
+- Each `[McpServerTool]` method is registered with your JSON options, and its parameters can be
+  named by a policy (`city_id`, with the call's arguments named back).
+- Its input and output schemas describe strongly-typed IDs as the value they wrap, take XML
+  summaries as descriptions (Hlibz.XmlDocs.AI), and carry every `IDescribedRule` and
+  `[RuleSummary]` as keywords and a sentence, on the tool's own parameters too.
+- Its errors come from the use case it runs (the handler interface it takes):
+  `IUseCaseCatalog.ErrorsOf` lists them for Hlibz.Results.Mcp, which writes them into the tool's
+  `_meta` with your guidance. A filter's declared errors are there too.
 
 ## Build errors
 

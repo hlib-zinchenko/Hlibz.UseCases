@@ -35,6 +35,7 @@ internal sealed class CreateCityCommandHandler(AtlasDbContext db) : ICreateCityC
 
 builder.Services.AddUseCases([typeof(CreateCityCommand).Assembly]);
 builder.Services.AddUseCaseFilter<AuditFilter>(); // optional: runs for every use case
+builder.Services.AddConcurrencyConflictFilter(e => e is DbUpdateConcurrencyException); // optional: lost races become ConcurrencyConflict
 
 app.MapPost("cities", async (CreateCityCommand command, ICreateCityCommandHandler handler, CancellationToken ct) =>
     (await handler.HandleAsync(command, ct)).ToHttpResult());

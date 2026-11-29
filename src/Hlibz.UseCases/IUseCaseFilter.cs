@@ -3,8 +3,11 @@ namespace Hlibz.UseCases;
 /// <summary>
 /// A step every use case runs through after validation and before its handler: authorization,
 /// logging, a transaction. Registered with
-/// <see cref="UseCaseServiceCollectionExtensions.AddUseCaseFilter{TFilter}"/>; filters run in the
-/// order they are registered.
+/// <see cref="UseCaseServiceCollectionExtensions.AddUseCaseFilter{TFilter}(IServiceCollection)"/>,
+/// or with the overload that also says which ambient errors it can fail each use case with, so
+/// adapters document them (<see cref="IUseCaseCatalog.ErrorsOf"/>); filters run in the order they
+/// are registered. <see cref="UseCaseServiceCollectionExtensions.AddConcurrencyConflictFilter(IServiceCollection)"/>
+/// registers a ready-made one.
 /// </summary>
 /// <remarks>
 /// A filter sees the plain <see cref="Result"/>. It continues by calling <c>next</c> (and may
@@ -14,7 +17,8 @@ namespace Hlibz.UseCases;
 /// <see cref="Unavailable"/>, or <see cref="ConcurrencyConflict"/> from a transaction whose save
 /// found the data changed, after <c>next</c>), since a handler that declares its errors accepts no
 /// other: any other error from a filter makes the pipeline throw for such a handler. Returning a success without calling <c>next</c> is a bug
-/// too: the handler's value would be missing.
+/// too: the handler's value would be missing. A filter registered without its errors is documented
+/// as failing with none, so declare every ambient error it can return.
 /// </remarks>
 /// <example>
 /// <code>

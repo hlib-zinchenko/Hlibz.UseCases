@@ -1,0 +1,147 @@
+namespace Hlibz.UseCases.Mcp.Tests;
+
+public sealed class UseCaseToolsTests
+{
+    private static readonly Guid Lviv = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    [Fact]
+    public async Task InputSchema_WithNamingPolicy_NamesParametersByIt()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        JsonObject schema = await server.InputSchemaAsync("rename_city");
+
+        Assert.Equal(
+            ["city_id", "new_name", "country_code"],
+            schema["properties"]!.AsObject().Select(property => property.Key));
+        Assert.Equal(
+            ["city_id", "new_name"],
+            schema["required"]!.AsArray().Select(name => name!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task InputSchema_WithStronglyTypedIdParameter_DescribesItAsUuidWithItsDescription()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        JsonNode id = (await server.InputSchemaAsync("rename_city"))["properties"]!["city_id"]!;
+
+        Assert.Equal("string", id["type"]!.GetValue<string>());
+        Assert.Equal("uuid", id["format"]!.GetValue<string>());
+        Assert.Equal("The city to rename.", id["description"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task InputSchema_WithRuleOnToolParameter_WritesItsKeywordAndSentence()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        JsonNode code = (await server.InputSchemaAsync("rename_city"))["properties"]!["country_code"]!;
+
+        Assert.Equal("^[A-Z]{2}$", code["pattern"]!.GetValue<string>());
+        Assert.Equal("A two-letter ISO country code.", code["description"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task InputSchema_WithRecordParameter_DescribesItsPropertiesBySummaryThenRule()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        JsonNode command = (await server.InputSchemaAsync("rename_city_from"))["properties"]!["command"]!;
+        JsonNode code = command["properties"]!["country_code"]!;
+        JsonNode id = command["properties"]!["city_id"]!;
+
+        Assert.Equal("^[A-Z]{2}$", code["pattern"]!.GetValue<string>());
+        Assert.Equal(
+            "The country it is in.\n\nA two-letter ISO country code.",
+            code["description"]!.GetValue<string>());
+        Assert.Equal("uuid", id["format"]!.GetValue<string>());
+        Assert.Equal("The city to rename.", id["description"]!.GetValue<string>());
+        Assert.Equal(40, command["properties"]!["new_name"]!["maxLength"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task OutputSchema_WithStronglyTypedId_DescribesItAsUuid()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        JsonNode output = JsonNode.Parse((await server.ToolAsync("rename_city")).OutputSchema!.Value.GetRawText())!;
+
+        Assert.Equal("uuid", output["properties"]!["id"]!["format"]!.GetValue<string>());
+        Assert.Equal("The city's id.", output["properties"]!["id"]!["description"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task InputSchema_WithTransform_RunsItLast()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync(options =>
+            options.TransformInputSchema = (method, schema) => schema["x-tool"] = method.Name);
+
+        JsonObject schema = await server.InputSchemaAsync("rename_city");
+
+        Assert.Equal(nameof(CityTools.RenameAsync), schema["x-tool"]!.GetValue<string>());
+        Assert.True(schema["properties"]!.AsObject().ContainsKey("city_id"));
+    }
+
+    [Fact]
+    public async Task Call_WithPublishedParameterNames_BindsThem()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync(
+            "rename_city",
+            new() { ["city_id"] = Lviv, ["new_name"] = "Lemberg" });
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Equal("Lemberg", result.StructuredContent!.Value.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Call_WithUseCaseFailing_ReturnsItsErrorWithSnakeCaseDetails()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync(
+            "rename_city",
+            new() { ["city_id"] = Guid.Empty, ["new_name"] = "Nowhere" });
+
+        Assert.True(result.IsError);
+        Assert.Equal("city_not_found", result.StructuredContent!.Value.GetProperty("code").GetString());
+        Assert.True(result.StructuredContent.Value.GetProperty("details").TryGetProperty("city_id", out _));
+    }
+
+    [Fact]
+    public async Task Errors_OfToolRunningUseCase_ListItsSetValidationAndFiltersErrors()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        Assert.Equal(
+            ["city_not_found", "validation_failed", "concurrency_conflict", "forbidden"],
+            await server.ErrorCodesAsync("rename_city"));
+    }
+
+    [Fact]
+    public async Task Errors_OfReadOnlyTool_StillListTheFiltersErrors()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        Assert.Equal(["concurrency_conflict"], await server.ErrorCodesAsync("ping"));
+    }
+
+    [Fact]
+    public async Task Errors_OfToolRunningNoUseCase_AreNone()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        Assert.Empty(await server.ErrorCodesAsync("echo"));
+    }
+
+    [Fact]
+    public void DefaultIdValueTypeOf_WithSingleValueStruct_IsItsValueType()
+    {
+        Assert.Equal(typeof(Guid), Internal.UseCaseToolSchemas.DefaultIdValueTypeOf(typeof(CityId)));
+        Assert.Null(Internal.UseCaseToolSchemas.DefaultIdValueTypeOf(typeof(Guid)));
+        Assert.Null(Internal.UseCaseToolSchemas.DefaultIdValueTypeOf(typeof(CityDto)));
+        Assert.Null(Internal.UseCaseToolSchemas.DefaultIdValueTypeOf(typeof(DateTime)));
+    }
+}

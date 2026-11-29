@@ -200,3 +200,20 @@ internal static class Services
         });
     }
 }
+
+internal sealed class LosingRaceFilter : IUseCaseFilter
+{
+    public ValueTask<Result> InvokeAsync(UseCaseContext context, UseCaseFilterDelegate next) =>
+        throw new System.Data.DBConcurrencyException("Another writer got there first.");
+}
+
+internal sealed class BrokenFilter : IUseCaseFilter
+{
+    public ValueTask<Result> InvokeAsync(UseCaseContext context, UseCaseFilterDelegate next) =>
+        throw new InvalidOperationException("Not a race.");
+}
+
+internal sealed class LostRaceDetector : IConcurrencyConflictDetector
+{
+    public bool IsConflict(Exception exception) => exception is System.Data.DBConcurrencyException;
+}
