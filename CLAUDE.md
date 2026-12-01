@@ -8,9 +8,13 @@ Two NuGet packages released together from one tag. `src/Hlibz.UseCases.Mcp` serv
 MCP tools (`WithUseCaseTools`: `Internal/UseCaseToolFactory` creates each tool with the options'
 JSON and `Internal/UseCaseToolSchemas`' schema options — the app's transform, strongly-typed IDs as
 their value, Hlibz.XmlDocs.AI's summaries, `Internal/DescribedRuleWriter`'s rules — then adds the
-tool parameters' rules, renames the parameters (`Internal/RenamedParametersTool`) and runs
-`TransformInputSchema`; `Internal/UseCaseToolErrors` is the `IToolErrorSource` answering
-`IUseCaseCatalog.ErrorsOf` for each tool's use case). It depends on Hlibz.Results.Mcp,
+tool parameters' rules, renames the parameters (`Internal/RenamedParametersTool`), runs
+`TransformInputSchema` and wraps it in `Internal/ArgumentCheckingTool`, which reads each argument
+as its parameter's type with the tool's JSON options before the SDK binds it and throws
+`ValidationFailed` for one missing or unreadable: the SDK's own binding failure reaches no filter
+as a `ToolErrorException` and goes out as a generic error (checked on SDK 2.4.0);
+`Internal/UseCaseToolErrors` is the `IToolErrorSource` answering `IUseCaseCatalog.ErrorsOf` for
+each tool's use case, plus `ValidationFailed` for any tool that takes arguments). It depends on Hlibz.Results.Mcp,
 Hlibz.XmlDocs.AI and ModelContextProtocol; the core package never does. Its tests run an in-memory
 server (`tests/Hlibz.UseCases.Mcp.Tests/McpTestServer`). The core package is `src/Hlibz.UseCases`, with its source generator `src/Hlibz.UseCases.Generators`
 packed inside it (`analyzers/dotnet/cs`, plus `buildTransitive/Hlibz.UseCases.targets` that adds it

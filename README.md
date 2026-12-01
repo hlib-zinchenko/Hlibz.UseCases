@@ -363,6 +363,8 @@ builder.Services
 - Its errors come from the use case it runs (the handler interface it takes):
   `IUseCaseCatalog.ErrorsOf` lists them for Hlibz.Results.Mcp, which writes them into the tool's
   `_meta` with your guidance. A filter's declared errors are there too.
+- An argument that is missing or can't be read as its parameter's type fails the call with
+  `ValidationFailed`, keyed by the argument's name, before the SDK binds it.
 
 ## Build errors
 

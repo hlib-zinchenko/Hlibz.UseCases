@@ -111,6 +111,91 @@ public sealed class UseCaseToolsTests
     }
 
     [Fact]
+    public async Task Call_WithMalformedId_ReturnsValidationFailedKeyedByTheArgument()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync(
+            "rename_city",
+            new() { ["city_id"] = "not-a-guid", ["new_name"] = "Lemberg" });
+
+        Assert.Equal(["Expected a string in the uuid format."], ValidationErrors(result)["city_id"]);
+        Assert.Equal(
+            "validation_failed: Fix: city_id: Expected a string in the uuid format.",
+            Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+    }
+
+    [Fact]
+    public async Task Call_WithMissingRequiredArgument_ReturnsValidationFailed()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync("rename_city", new() { ["city_id"] = Lviv });
+
+        Assert.Equal(["The argument is required."], ValidationErrors(result)["new_name"]);
+    }
+
+    [Fact]
+    public async Task Call_WithSeveralMalformedArguments_ReportsEach()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync(
+            "repeat",
+            new() { ["text"] = 5, ["times"] = "twice", ["casing"] = "Loud" });
+
+        Dictionary<string, string[]> errors = ValidationErrors(result);
+        Assert.Equal(["Expected a string."], errors["text"]);
+        Assert.Equal(["Expected an integer."], errors["times"]);
+        Assert.Equal(["Expected one of: AsIs, Upper."], errors["casing"]);
+    }
+
+    [Fact]
+    public async Task Call_WithMalformedNestedValue_KeysItByItsPath()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync(
+            "rename_city_from",
+            new() { ["command"] = new Dictionary<string, object?> { ["city_id"] = "nope", ["new_name"] = "Lemberg" } });
+
+        Assert.Equal(["Expected a string in the uuid format."], ValidationErrors(result)["command.city_id"]);
+    }
+
+    [Fact]
+    public async Task Call_WithNullForValueType_ReturnsValidationFailed()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync("repeat", new() { ["text"] = "a", ["times"] = null });
+
+        Assert.Equal(["Expected an integer."], ValidationErrors(result)["times"]);
+    }
+
+    [Fact]
+    public async Task Call_WithoutParameterNamingPolicy_KeysByTheCSharpName()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync(options => options.ParameterNamingPolicy = null);
+
+        CallToolResult result = await server.CallAsync("repeat", new() { ["text"] = "a", ["times"] = "x" });
+
+        Assert.True(ValidationErrors(result).ContainsKey("times"));
+    }
+
+    [Fact]
+    public async Task Call_WithValidArguments_BindsThem()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync(
+            "repeat",
+            new() { ["text"] = "ab", ["times"] = 2, ["casing"] = "Upper" });
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Equal("ABAB", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+    }
+
+    [Fact]
     public async Task Errors_OfToolRunningUseCase_ListItsSetValidationAndFiltersErrors()
     {
         await using McpTestServer server = await McpTestServer.StartAsync();
@@ -129,11 +214,27 @@ public sealed class UseCaseToolsTests
     }
 
     [Fact]
-    public async Task Errors_OfToolRunningNoUseCase_AreNone()
+    public async Task Errors_OfToolRunningNoUseCase_AreItsArgumentsValidation()
     {
         await using McpTestServer server = await McpTestServer.StartAsync();
 
-        Assert.Empty(await server.ErrorCodesAsync("echo"));
+        Assert.Equal(["validation_failed"], await server.ErrorCodesAsync("echo"));
+    }
+
+    [Fact]
+    public async Task Errors_OfToolWithArgumentsAndUseCaseWithoutRules_ListValidationBeforeAmbientErrors()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        Assert.Equal(["validation_failed", "concurrency_conflict"], await server.ErrorCodesAsync("ping_with"));
+    }
+
+    private static Dictionary<string, string[]> ValidationErrors(CallToolResult result)
+    {
+        Assert.True(result.IsError);
+        JsonElement structured = result.StructuredContent!.Value;
+        Assert.Equal("validation_failed", structured.GetProperty("code").GetString());
+        return structured.GetProperty("details").GetProperty("errors").Deserialize<Dictionary<string, string[]>>()!;
     }
 
     [Fact]

@@ -96,9 +96,32 @@ public static class CityTools
     public static async Task<string> PingAsync(IPingQueryHandler handler, CancellationToken cancellationToken = default) =>
         (await handler.HandleAsync(new PingQuery(), cancellationToken)).ValueOrThrow();
 
+    [McpServerTool(Name = "ping_with", ReadOnly = true)]
+    [Description("Answers, with a note nobody reads.")]
+    public static async Task<string> PingWithAsync(
+        IPingQueryHandler handler,
+        string note,
+        CancellationToken cancellationToken = default) =>
+        note + (await handler.HandleAsync(new PingQuery(), cancellationToken)).ValueOrThrow();
+
     [McpServerTool(Name = "echo", ReadOnly = true)]
     [Description("Echoes without a use case.")]
     public static string Echo(string text) => text;
+
+    [McpServerTool(Name = "repeat", ReadOnly = true)]
+    [Description("Repeats a text.")]
+    public static string Repeat(string text, int times, Casing casing = Casing.AsIs)
+    {
+        string repeated = string.Concat(Enumerable.Repeat(text, times));
+        return casing == Casing.Upper ? repeated.ToUpperInvariant() : repeated;
+    }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<Casing>))]
+public enum Casing
+{
+    AsIs,
+    Upper,
 }
 
 internal sealed class NoopFilter : IUseCaseFilter

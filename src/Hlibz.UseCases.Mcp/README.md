@@ -55,6 +55,13 @@ the assemblies, as `WithToolsFromAssembly` would, with what that can't take:
   tool's `_meta` with their guidance, and refuses to start while one has none, so no tool declares
   its own. Add an `IToolErrorSource` of your own for errors that don't come from a use case (a
   rate limit you run per tool, say).
+- **Arguments checked before they bind**: a missing argument, or one that can't be read as its
+  parameter's type (text for a `Guid`, an `int`, a `bool` or an enum, `null` for a value type, a
+  bad value inside a record), fails the call with `ValidationFailed`, keyed by the argument's
+  published name (`city_id`, `command.city_id`) with what its schema expects ("Expected a string
+  in the uuid format."). The SDK would throw while binding instead, and the model would get a
+  generic error it can't act on. So every tool that takes arguments lists `ValidationFailed`,
+  even one that runs no use case, and needs its guidance.
 
 `TransformInputSchema` makes a last change to each input schema (leaving out a value no use case
 accepts, say). Every tool needs a `Name`, which its errors are listed under. A tool returning an
