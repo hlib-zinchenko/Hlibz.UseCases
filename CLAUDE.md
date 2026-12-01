@@ -18,7 +18,9 @@ each tool's use case, plus `ValidationFailed` for any tool that takes arguments)
 Hlibz.XmlDocs.AI and ModelContextProtocol; the core package never does. Its tests run an in-memory
 server (`tests/Hlibz.UseCases.Mcp.Tests/McpTestServer`). The core package is `src/Hlibz.UseCases`, with its source generator `src/Hlibz.UseCases.Generators`
 packed inside it (`analyzers/dotnet/cs`, plus `buildTransitive/Hlibz.UseCases.targets` that adds it
-to an indirect consumer if the SDK hasn't). Use cases (`IUseCase`), handlers
+to an indirect consumer if the SDK hasn't, and removes it from a project that sets
+`HlibzUseCasesGenerator` to `false`, such as a test project with private fake handlers;
+`.github/scripts/check-packed-generator.sh` checks both from the packed package). Use cases (`IUseCase`), handlers
 (`IUseCaseHandler<TUseCase, TResult, TError>` returning Hlibz.Results 3.0's `Result<TResult, TError>`,
 `TError` a C# 15 `union` of error types; `IUseCaseHandler<TUseCase[, TResult]>` returning
 `Result`/`Result<TResult>` for undeclared errors), a generated pipeline

@@ -378,6 +378,16 @@ builder.Services
 | HUC006 | Error | A handler is a struct. |
 | HUC007 | Error | A handler has no public constructor for the container. |
 
+The generator runs in every project that references the package, directly or through a project
+reference, test projects included. In one whose handlers nothing registers with `AddUseCases`
+(a test project's fakes), switch it off, and it neither checks them nor lists them:
+
+```xml
+<PropertyGroup>
+  <HlibzUseCasesGenerator>false</HlibzUseCasesGenerator>
+</PropertyGroup>
+```
+
 ## Performance and AOT
 
 - No assembly scan at startup: `AddUseCases` reads the list the generator wrote.

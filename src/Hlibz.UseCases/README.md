@@ -54,7 +54,9 @@ app.MapPost("cities", async (CreateCityCommand command, ICreateCityCommandHandle
   `ValidationFailed`, its messages keyed by property path, and never reaches the handler.
 - **Rules that describe themselves:** `IDescribedRule` and `[RuleSummary]` say what a custom rule
   checks, shaped like JSON Schema, for an OpenAPI document or a tool schema to publish.
-- A handler it can't register is a **build error** (`HUC001`-`HUC007`).
+- A handler it can't register is a **build error** (`HUC001`-`HUC007`). A project whose handlers
+  nothing registers (a test project's fakes) switches the generator off with
+  `<HlibzUseCasesGenerator>false</HlibzUseCasesGenerator>`.
 
 Targets .NET 11 (C# 15 unions). .NET 10 apps stay on 1.x.
 

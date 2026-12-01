@@ -7,14 +7,21 @@
       package). The .NET 10 and 11 SDKs already hand it to such projects, even though pack
       declares package dependencies with exclude="Analyzers". This is the guard for a build that
       doesn't: it adds the generator only when it's missing, once.
+
+      A project whose handlers nothing registers (a test project's fakes) sets
+      HlibzUseCasesGenerator to false: the generator is removed, so it neither checks those
+      handlers (HUC001-HUC007) nor writes a handler list for them.
   -->
   <Target Name="_HlibzUseCasesAddGenerator"
           AfterTargets="ResolvePackageDependenciesForBuild;ResolveNuGetPackageAssets">
-    <ItemGroup>
+    <ItemGroup Condition="'$(HlibzUseCasesGenerator)' != 'false'">
       <_HlibzUseCasesGenerator Include="@(Analyzer)"
                                Condition="'%(Filename)' == 'Hlibz.UseCases.Generators'" />
       <Analyzer Include="$(MSBuildThisFileDirectory)../analyzers/dotnet/cs/Hlibz.UseCases.Generators.dll"
                 Condition="'@(_HlibzUseCasesGenerator)' == ''" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(HlibzUseCasesGenerator)' == 'false'">
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'Hlibz.UseCases.Generators'" />
     </ItemGroup>
   </Target>
 

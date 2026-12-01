@@ -3,6 +3,9 @@
 # source generator as a project analyzer. Builds, outside the repo, two projects:
 #   Shared  a class library referencing Hlibz.UseCases, holding one use case and its handler,
 #   App     a console app referencing only Shared (so the package only indirectly),
+#   Fakes   a test-like library referencing only Shared, opted out of the generator
+#           (HlibzUseCasesGenerator=false), with a fake handler nested privately in a test class:
+#           the generator would reject it (HUC002), so it builds only when the opt-out works,
 # then runs App: AddUseCases must register Shared's handler wrapped in its pipeline, and an
 # invalid use case must fail validation before the handler runs, and the handler's declared
 # error must come back as its error set's case. AddUseCases throws for an
@@ -41,7 +44,7 @@ cat > "$work/nuget.config" <<XML
 </configuration>
 XML
 
-mkdir "$work/Shared" "$work/App"
+mkdir "$work/Shared" "$work/App" "$work/Fakes"
 
 cat > "$work/Shared/Shared.csproj" <<XML
 <Project Sdk="Microsoft.NET.Sdk">
@@ -119,5 +122,40 @@ return valid.IsSuccess
     : 1;
 CS
 
+cat > "$work/Fakes/Fakes.csproj" <<'XML'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <HlibzUseCasesGenerator>false</HlibzUseCasesGenerator>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Shared/Shared.csproj" />
+  </ItemGroup>
+</Project>
+XML
+
+cat > "$work/Fakes/PingTests.cs" <<'CS'
+using Hlibz.Results;
+using Shared;
+
+namespace Fakes;
+
+public static class PingTests
+{
+    public static Task<Result<string, PingError>> PingAsync() => new FakePingHandler().HandleAsync(new PingCommand("ok"));
+
+    private sealed class FakePingHandler : IPingCommandHandler
+    {
+        public Task<Result<string, PingError>> HandleAsync(PingCommand useCase, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Result<string, PingError>>("fake");
+    }
+}
+CS
+
 echo "Checking Hlibz.UseCases $version from $artifacts"
 dotnet run --project "$work/App/App.csproj"
+echo "Checking HlibzUseCasesGenerator=false"
+dotnet build "$work/Fakes/Fakes.csproj"
