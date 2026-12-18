@@ -35,7 +35,7 @@ itself.
 1. `[ValidatableType]` on every use case record. Forgetting it means the record is silently
    never validated. Our generator could report it as a diagnostic, but it can't add the
    attribute: generators don't see each other's output, so a `partial` trick doesn't work.
-2. An `AddValidation()` call in every assembly that holds use cases (in Lighthouse, every
+2. An `AddValidation()` call in every assembly that holds use cases (in a modular app, every
    module's `Add<Module>ApplicationServices`). Our `AddUseCases()` can't make that call for
    them, for the same reason: the M.E.Validation generator intercepts call sites in the user's
    own source.
