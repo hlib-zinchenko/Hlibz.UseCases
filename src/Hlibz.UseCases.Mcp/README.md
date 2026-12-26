@@ -20,7 +20,7 @@ builder.Services
         tools.ParameterNamingPolicy = JsonNamingPolicy.SnakeCaseLower; // city_id, not cityId
     })
     .WithToolErrors(errors => errors                              // Hlibz.Results.Mcp
-        .Guide<CityNotFound>("No city has id {city_id}. Call list_cities to find it.")
+        .Guide<CityNotFound>("No city has id {cityId}. Call list_cities to find it.")
         .Guide<ValidationFailed>("Fix these arguments and call the tool again: {errors}"));
 
 [McpServerToolType]
@@ -69,6 +69,9 @@ object still opts into structured content itself (`UseStructuredContent = true`)
 decides that, whatever the options say.
 
 Targets .NET 11. Works with the MCP C# SDK 2.4.0 and later.
+
+The package carries an agent skill, a short guide for coding agents:
+[how to install it](https://github.com/hlib-zinchenko/Hlibz.UseCases#agent-skills).
 
 ## A family of packages
 

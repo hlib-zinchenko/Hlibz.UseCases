@@ -111,6 +111,18 @@ metadata and `Version` live in `Directory.Build.props`. The package has its own
 `README.md` is the full documentation; keep them in step when an API changes. New diagnostics go in
 `AnalyzerReleases.Unshipped.md` and the README's build errors table.
 
+## Agent skills
+
+`src/<Package>/skills/<name>/SKILL.md` is the package's agent skill, packed by
+`src/Directory.Build.props` and copied into consumers' repositories by `dotnet-package-skills`. An
+API change updates it too: consumers' agents follow it as written.
+
+- `<name>` is the package ID in lowercase with `-` for `.`, and the header's `name` equals it.
+- Only skills of directly referenced packages are copied, so each one works alone and repeats little.
+- Keep it to what an agent gets wrong without it: traps the build doesn't catch, the steps of a
+  change, and which API to pick. Try a claim or a snippet in an app before adding it.
+- `.github/scripts/check-packed-skills.sh` (CI) validates them as a consumer gets them.
+
 ## Releasing
 
 1. Set `Version` in `Directory.Build.props`, commit, then push the tag `vX.Y.Z`.
