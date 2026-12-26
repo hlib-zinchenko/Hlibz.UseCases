@@ -20,7 +20,7 @@ internal static class RuleAttributes
     private static readonly ConcurrentDictionary<(Type Type, string Name), PropertyRules>
         Properties = new();
 
-    private static readonly ConcurrentDictionary<Type, ValidationAttribute[]> Types = new();
+    private static readonly ConcurrentDictionary<Type, RuleSet> Types = new();
 
     /// <summary>
     /// Gets a property's validation attributes and display name.
@@ -38,8 +38,8 @@ internal static class RuleAttributes
     /// </summary>
     /// <param name="type">The type.</param>
     /// <returns>The attributes; empty when there are none.</returns>
-    public static ValidationAttribute[] For(Type type) =>
-        Types.GetOrAdd(type, static key => [.. key.GetCustomAttributes<ValidationAttribute>(inherit: true)]);
+    public static RuleSet For(Type type) =>
+        Types.GetOrAdd(type, static key => RuleSet.Of(key.GetCustomAttributes<ValidationAttribute>(inherit: true)));
 
     private static PropertyRules Read(
         [DynamicallyAccessedMembers(ValidatableProperty.Members)] Type declaringType,
@@ -66,7 +66,7 @@ internal static class RuleAttributes
         }
 
         return new PropertyRules(
-            [.. attributes],
+            RuleSet.Of(attributes),
             attributes.OfType<RequiredAttribute>().FirstOrDefault(),
             display);
     }
@@ -75,10 +75,44 @@ internal static class RuleAttributes
 /// <summary>
 /// A property's validation attributes and display name.
 /// </summary>
-/// <param name="Attributes">Every validation attribute, <see cref="Required"/> included.</param>
+/// <param name="Attributes">
+/// Every validation attribute, <see cref="Required"/> included: none means no rule at all.
+/// </param>
 /// <param name="Required">The <see cref="RequiredAttribute"/>, checked first, if any.</param>
 /// <param name="Display">The <see cref="DisplayAttribute"/> naming it in messages, if any.</param>
 internal sealed record PropertyRules(
-    ValidationAttribute[] Attributes,
+    RuleSet Attributes,
     RequiredAttribute? Required,
     DisplayAttribute? Display);
+
+/// <summary>
+/// The validation attributes of a property or a type, split once by how they run.
+/// </summary>
+/// <param name="Synchronous">The synchronous ones, in declaration order.</param>
+/// <param name="Asynchronous">The asynchronous ones, which run once the others passed.</param>
+internal sealed record RuleSet(
+    ValidationAttribute[] Synchronous,
+    AsyncValidationAttribute[] Asynchronous)
+{
+    private static readonly RuleSet None = new([], []);
+
+    /// <summary>
+    /// Gets a value indicating whether there is nothing to run.
+    /// </summary>
+    public bool IsEmpty => Synchronous.Length == 0 && Asynchronous.Length == 0;
+
+    /// <summary>
+    /// Splits <paramref name="attributes"/>.
+    /// </summary>
+    /// <param name="attributes">The attributes, in declaration order.</param>
+    /// <returns>The set.</returns>
+    public static RuleSet Of(IEnumerable<ValidationAttribute> attributes)
+    {
+        ValidationAttribute[] all = [.. attributes];
+        return all.Length == 0
+            ? None
+            : new RuleSet(
+                [.. all.Where(static attribute => attribute is not AsyncValidationAttribute)],
+                [.. all.OfType<AsyncValidationAttribute>()]);
+    }
+}
