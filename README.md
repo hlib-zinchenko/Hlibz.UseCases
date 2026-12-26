@@ -219,7 +219,8 @@ check input early.
   `[Display]` as declared, which is also the default here. Keys are property paths either way.
 - Asynchronous attributes run one at a time, stopping at the first failure, rather than
   concurrently.
-- An `IValidatableObject` result naming no member is keyed `""` wherever the object sits, as there.
+- An `IValidatableObject` result naming no member is keyed by its object's path (`Costs[0]`, `""` for the
+  use case itself), as there since 11.0.1. Hlibz.UseCases 2.0.0, like 11.0.0, keyed it `""` at any depth.
 
 ## Filters
 

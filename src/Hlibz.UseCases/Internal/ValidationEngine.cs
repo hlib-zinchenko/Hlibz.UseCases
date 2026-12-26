@@ -15,10 +15,10 @@ namespace Hlibz.UseCases.Internal;
 /// <item>Then, only when no property failed: the type's own attributes, and only when those
 /// passed too, <see cref="IValidatableObject"/>.</item>
 /// <item>A property's errors are keyed by its path; a type attribute's or an
-/// <see cref="IValidatableObject"/> result's by the path plus each member name it gives. A
-/// type attribute result naming no member is keyed by the object's path, an
-/// <see cref="IValidatableObject"/> one by <c>""</c>, wherever the object sits (as
-/// Microsoft.Extensions.Validation does).</item>
+/// <see cref="IValidatableObject"/> result's by the path plus each member name it gives, or by
+/// the object's path when it names none: <c>""</c> for the use case itself (as
+/// Microsoft.Extensions.Validation does since 11.0.1; 11.0.0 keyed an
+/// <see cref="IValidatableObject"/> one by <c>""</c> wherever the object sat).</item>
 /// <item>On .NET 11, <c>AsyncValidationAttribute</c>s run only after the synchronous ones passed,
 /// one at a time, stopping at the first failure, and <c>IAsyncValidatableObject</c> is used when
 /// implemented.</item>
@@ -79,8 +79,7 @@ internal sealed class ValidationEngine
     private static void ReportForMembers(
         Run run,
         ValidationResult result,
-        string prefix,
-        string keyWithoutMembers)
+        string path)
     {
         if (result.ErrorMessage is not { } message)
         {
@@ -91,12 +90,12 @@ internal sealed class ValidationEngine
         foreach (string member in result.MemberNames)
         {
             any = true;
-            run.Add(Join(prefix, member), message);
+            run.Add(Join(path, member), message);
         }
 
         if (!any)
         {
-            run.Add(keyWithoutMembers, message);
+            run.Add(path, message);
         }
     }
 
@@ -176,7 +175,7 @@ internal sealed class ValidationEngine
     {
         if (result != ValidationResult.Success)
         {
-            ReportForMembers(run, result, path, keyWithoutMembers: string.Empty);
+            ReportForMembers(run, result, path);
         }
     }
 
@@ -203,7 +202,7 @@ internal sealed class ValidationEngine
             value,
             context,
             run,
-            result => ReportForMembers(run, result, path, path)).ConfigureAwait(false);
+            result => ReportForMembers(run, result, path)).ConfigureAwait(false);
 
         if (run.Errors.Count > before)
         {

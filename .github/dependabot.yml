@@ -1,8 +1,8 @@
 # Weekly, grouped: one PR for all NuGet updates, one for all GitHub Actions, one for the SDK.
 # CI runs the tests on every PR, so a green check is what makes these safe to merge.
-# The Microsoft.Extensions abstractions, Hlibz.Results and Microsoft.CodeAnalysis.CSharp are
-# deliberate minimums (see Directory.Packages.props), never bumped: raise them by hand when the
-# package needs a newer API.
+# The Microsoft.Extensions abstractions, the Hlibz packages, ModelContextProtocol and
+# Microsoft.CodeAnalysis.CSharp are deliberate minimums (see Directory.Packages.props), never
+# bumped: raise them by hand when the package needs a newer API.
 version: 2
 updates:
   - package-ecosystem: nuget
@@ -16,6 +16,9 @@ updates:
       - dependency-name: Microsoft.Extensions.Options
       - dependency-name: Microsoft.CodeAnalysis.CSharp
       - dependency-name: Hlibz.Results
+      - dependency-name: Hlibz.Results.Mcp
+      - dependency-name: Hlibz.XmlDocs.AI
+      - dependency-name: ModelContextProtocol
     groups:
       nuget:
         patterns: ["*"]
