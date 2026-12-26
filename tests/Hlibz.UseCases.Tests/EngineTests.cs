@@ -27,6 +27,27 @@ public sealed class EngineTests
     }
 
     [Fact]
+    public async Task Validate_WithCircularReference_NamesThePathItStoppedAt()
+    {
+        using ServiceProvider provider = Services.Build(services => services.AddUseCases(
+            [],
+            options => options.Validation.MaxDepth = 3));
+        using IServiceScope scope = provider.CreateScope();
+        Chain chain = new() { Value = 1 };
+        chain.Next = chain;
+
+        InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await scope.ServiceProvider
+                .GetRequiredService<IUseCaseValidator>()
+                .ValidateAsync(new ChainCommand(chain), Token));
+
+        Assert.StartsWith(
+            "Maximum validation depth of 3 exceeded at 'Chain.Next.Next' in 'Chain'.",
+            exception.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Validate_WithDisplayNamePolicy_NamesFieldsByPolicyAndKeepsKeys()
     {
         using ServiceProvider provider = Services.Build(services => services.AddUseCases(

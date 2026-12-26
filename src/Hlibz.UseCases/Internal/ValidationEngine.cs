@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Globalization;
+using System.Text;
 
 namespace Hlibz.UseCases.Internal;
 
@@ -26,6 +28,8 @@ namespace Hlibz.UseCases.Internal;
 /// by its <see cref="DisplayAttribute"/>, else by
 /// <see cref="UseCaseValidationOptions.DisplayNamePolicy"/> when set, else as declared.</item>
 /// </list>
+/// Most use cases are valid, so what only a failure needs is made when one is reported: paths are kept
+/// as segments, and a <see cref="ValidationContext"/> exists only where a rule runs.
 /// </remarks>
 internal sealed class ValidationEngine
 {
@@ -73,56 +77,25 @@ internal sealed class ValidationEngine
                 StringComparer.Ordinal);
     }
 
-    private static string Join(string prefix, string name) =>
-        prefix.Length == 0 ? name : $"{prefix}.{name}";
-
-    private static void ReportForMembers(
-        Run run,
-        ValidationResult result,
-        string path)
-    {
-        if (result.ErrorMessage is not { } message)
-        {
-            return;
-        }
-
-        bool any = false;
-        foreach (string member in result.MemberNames)
-        {
-            any = true;
-            run.Add(Join(path, member), message);
-        }
-
-        if (!any)
-        {
-            run.Add(path, message);
-        }
-    }
-
     private static bool Failed(ValidationResult? result) =>
         result is not null && result != ValidationResult.Success;
 
     // Synchronous attributes first; asynchronous ones (.NET 11) only once those all passed.
     private static async ValueTask ValidateAttributesAsync(
-        ValidationAttribute[] attributes,
+        RuleSet attributes,
         object? value,
         ValidationContext context,
         Run run,
-        Action<ValidationResult> report)
+        bool ofType)
     {
         bool failed = false;
-        foreach (ValidationAttribute attribute in attributes)
+        foreach (ValidationAttribute attribute in attributes.Synchronous)
         {
-            if (attribute is AsyncValidationAttribute)
-            {
-                continue;
-            }
-
             ValidationResult? result = attribute.GetValidationResult(value, context);
             if (Failed(result))
             {
                 failed = true;
-                report(result!);
+                run.Report(result!, ofType);
             }
         }
 
@@ -131,24 +104,20 @@ internal sealed class ValidationEngine
             return;
         }
 
-        foreach (AsyncValidationAttribute attribute in attributes.OfType<AsyncValidationAttribute>())
+        foreach (AsyncValidationAttribute attribute in attributes.Asynchronous)
         {
             ValidationResult? result = await attribute
                 .GetValidationResultAsync(value, context, run.CancellationToken)
                 .ConfigureAwait(false);
             if (Failed(result))
             {
-                report(result!);
+                run.Report(result!, ofType);
                 return;
             }
         }
     }
 
-    private static async ValueTask ValidateObjectAsync(
-        object value,
-        ValidationContext context,
-        Run run,
-        string path)
+    private static async ValueTask ValidateObjectAsync(object value, ValidationContext context, Run run)
     {
         if (value is IAsyncValidatableObject asyncValidatable)
         {
@@ -156,7 +125,7 @@ internal sealed class ValidationEngine
                                .ValidateAsync(context, run.CancellationToken)
                                .ConfigureAwait(false))
             {
-                ReportObjectResult(run, result, path);
+                ReportObjectResult(run, result);
             }
 
             return;
@@ -166,50 +135,46 @@ internal sealed class ValidationEngine
         {
             foreach (ValidationResult result in validatable.Validate(context))
             {
-                ReportObjectResult(run, result, path);
+                ReportObjectResult(run, result);
             }
         }
     }
 
-    private static void ReportObjectResult(Run run, ValidationResult result, string path)
+    private static void ReportObjectResult(Run run, ValidationResult result)
     {
         if (result != ValidationResult.Success)
         {
-            ReportForMembers(run, result, path);
+            run.Report(result, ofType: true);
         }
     }
 
     private async ValueTask ValidateTypeAsync(object value, ValidatableType type, Run run)
     {
-        CheckDepth(run, type.Type.Name);
+        CheckDepth(run, type.Type.Name, property: null);
         int before = run.Errors.Count;
 
-        foreach (ValidatableProperty property in type.Properties)
+        for (int index = 0; index < type.Properties.Count; index++)
         {
             run.CancellationToken.ThrowIfCancellationRequested();
-            await ValidatePropertyAsync(value, property, run).ConfigureAwait(false);
+            await ValidatePropertyAsync(value, type.Properties[index], run).ConfigureAwait(false);
         }
 
-        if (run.Errors.Count > before)
+        RuleSet rules = RuleAttributes.For(type.Type);
+        if (run.Errors.Count > before
+            || (rules.IsEmpty && value is not (IValidatableObject or IAsyncValidatableObject)))
         {
             return;
         }
 
-        string path = run.Path;
         ValidationContext context = new(value, type.Type.Name, run.Services, items: null);
-        await ValidateAttributesAsync(
-            RuleAttributes.For(type.Type),
-            value,
-            context,
-            run,
-            result => ReportForMembers(run, result, path)).ConfigureAwait(false);
+        await ValidateAttributesAsync(rules, value, context, run, ofType: true).ConfigureAwait(false);
 
         if (run.Errors.Count > before)
         {
             return;
         }
 
-        await ValidateObjectAsync(value, context, run, path).ConfigureAwait(false);
+        await ValidateObjectAsync(value, context, run).ConfigureAwait(false);
     }
 
     private async ValueTask ValidatePropertyAsync(
@@ -219,85 +184,68 @@ internal sealed class ValidationEngine
     {
         object? value = property.GetValue(container);
         PropertyRules rules = RuleAttributes.For(property);
-        string original = run.Path;
-        run.Path = Join(original, property.Name);
-        string path = run.Path;
 
+        // Not popped when a rule throws: the exception ends this run.
+        run.Push(property.Name);
+        if (rules.Attributes.IsEmpty
+            || await ValidateRulesAsync(container, value, property, rules, run).ConfigureAwait(false))
+        {
+            CheckDepth(run, property.DeclaringType.Name, property.Name);
+            run.Depth++;
+            await ValidateValueAsync(value, property.IsCollection, run).ConfigureAwait(false);
+            run.Depth--;
+        }
+
+        run.Pop();
+    }
+
+    // Whether to go on into the value: not when a required one is missing.
+    private async ValueTask<bool> ValidateRulesAsync(
+        object container,
+        object? value,
+        ValidatableProperty property,
+        PropertyRules rules,
+        Run run)
+    {
         string displayName = rules.Display?.GetName()
             ?? _displayNamePolicy?.ConvertName(property.Name)
             ?? property.Name;
-        ValidationContext context = new(
-            container,
-            displayName,
-            run.Services,
-            items: null)
+        ValidationContext context = new(container, displayName, run.Services, items: null)
         {
             MemberName = property.Name,
         };
 
-        try
+        if (rules.Required is { } required)
         {
-            if (rules.Required is { } required)
+            ValidationResult? result = required.GetValidationResult(value, context);
+            if (Failed(result))
             {
-                ValidationResult? result = required.GetValidationResult(value, context);
-                if (Failed(result))
-                {
-                    Report(run, path, result!);
-                    return;
-                }
-            }
-
-            await ValidateAttributesAsync(
-                rules.Attributes,
-                value,
-                context,
-                run,
-                result => Report(run, path, result)).ConfigureAwait(false);
-
-            CheckDepth(run, $"{property.DeclaringType.Name}.{property.Name}");
-            run.Depth++;
-            try
-            {
-                await ValidateValueAsync(value, property.IsCollection, run).ConfigureAwait(false);
-            }
-            finally
-            {
-                run.Depth--;
+                run.Report(result!, ofType: false);
+                return false;
             }
         }
-        finally
-        {
-            run.Path = original;
-        }
 
-        static void Report(Run run, string path, ValidationResult result)
-        {
-            if (result.ErrorMessage is { } message)
-            {
-                run.Add(path, message);
-            }
-        }
+        await ValidateAttributesAsync(rules.Attributes, value, context, run, ofType: false).ConfigureAwait(false);
+        return true;
     }
 
     private async ValueTask ValidateValueAsync(object? value, bool isCollection, Run run)
     {
         if (isCollection && value is IEnumerable items)
         {
-            string prefix = run.Path;
             int index = 0;
             foreach (object? item in items)
             {
                 if (item is not null
                     && _registry.TryGetValidatableType(item.GetType(), out ValidatableType? itemType))
                 {
-                    run.Path = $"{prefix}[{index}]";
+                    run.Push(index);
                     await ValidateTypeAsync(item, itemType, run).ConfigureAwait(false);
+                    run.Pop();
                 }
 
                 index++;
             }
-
-            run.Path = prefix;
         }
         else if (value is not null
                  && _registry.TryGetValidatableType(value.GetType(), out ValidatableType? valueType))
@@ -306,12 +254,13 @@ internal sealed class ValidationEngine
         }
     }
 
-    private void CheckDepth(Run run, string where)
+    private void CheckDepth(Run run, string type, string? property)
     {
         if (run.Depth >= _maxDepth)
         {
+            string where = property is null ? type : $"{type}.{property}";
             throw new InvalidOperationException(
-                $"Maximum validation depth of {_maxDepth} exceeded at '{run.Path}' in '{where}'. "
+                $"Maximum validation depth of {_maxDepth} exceeded at '{run.Path()}' in '{where}'. "
                 + "This is likely caused by a circular reference in the object graph. Raise "
                 + "UseCaseValidationOptions.MaxDepth if deeper validation is required.");
         }
@@ -322,17 +271,75 @@ internal sealed class ValidationEngine
     /// </summary>
     private sealed class Run(IServiceProvider? services, CancellationToken cancellationToken)
     {
+        // From the use case to where the validation is: a property's name, or an item's index.
+        private readonly List<(string? Name, int Index)> _segments = [];
+
         public IServiceProvider? Services { get; } = services;
 
         public CancellationToken CancellationToken { get; } = cancellationToken;
 
         public Dictionary<string, List<string>> Errors { get; } = new(StringComparer.Ordinal);
 
-        public string Path { get; set; } = string.Empty;
-
         public int Depth { get; set; }
 
-        public void Add(string key, string message)
+        public void Push(string property) => _segments.Add((property, 0));
+
+        public void Push(int index) => _segments.Add((null, index));
+
+        public void Pop() => _segments.RemoveAt(_segments.Count - 1);
+
+        /// <summary>
+        /// Builds the path to where the validation is, such as <c>Costs[0].Value</c>.
+        /// </summary>
+        /// <returns>The path; empty at the use case itself.</returns>
+        public string Path()
+        {
+            StringBuilder path = new();
+            foreach ((string? name, int index) in _segments)
+            {
+                if (name is null)
+                {
+                    path.Append('[').Append(index.ToString(CultureInfo.InvariantCulture)).Append(']');
+                }
+                else
+                {
+                    path.Append(path.Length == 0 ? string.Empty : ".").Append(name);
+                }
+            }
+
+            return path.ToString();
+        }
+
+        /// <summary>
+        /// Adds a failure found where the validation is.
+        /// </summary>
+        /// <param name="result">The failure; ignored when it has no message.</param>
+        /// <param name="ofType">
+        /// Whether a rule of the object itself found it, whose result can name its members, rather
+        /// than a rule of a property.
+        /// </param>
+        public void Report(ValidationResult result, bool ofType)
+        {
+            if (result.ErrorMessage is not { } message)
+            {
+                return;
+            }
+
+            string path = Path();
+            bool named = false;
+            foreach (string member in ofType ? result.MemberNames : [])
+            {
+                named = true;
+                Add(path.Length == 0 ? member : $"{path}.{member}", message);
+            }
+
+            if (!named)
+            {
+                Add(path, message);
+            }
+        }
+
+        private void Add(string key, string message)
         {
             if (!Errors.TryGetValue(key, out List<string>? messages))
             {
