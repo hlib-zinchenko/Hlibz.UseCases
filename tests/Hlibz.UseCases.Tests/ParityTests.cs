@@ -41,6 +41,7 @@ public sealed class ParityTests : IDisposable
         { "object rule without members", new WholeObjectRules(7, 9, new Window(1, 2)) },
         { "property failure skips object rule", new WholeObjectRules(11, 3, new Window(1, 2)) },
         { "nested object rule", new WholeObjectRules(1, 2, new Window(5, 1)) },
+        { "item object rule", new Schedule([new Window(1, 2), new Window(5, 1)]) },
         { "type rule with member", new TypeRuleFirst(null, null, new Window(1, 2)) },
         { "type rule without member", new TypeRuleFirst("both", "x", new Window(1, 2)) },
         { "type rule passed", new TypeRuleFirst("a", null, new Window(1, 2)) },
@@ -81,15 +82,16 @@ public sealed class ParityTests : IDisposable
             new Derived("x", 1),
             new Passwords { Password = "a", Confirm = "a" },
             new Deep([]),
-            new WithStruct(new Money(1, "USD"), null));
+            new WithStruct(new Money(1, "USD"), null),
+            new Schedule([]));
 
         IReadOnlyDictionary<string, string[]>? ours = await scope.ServiceProvider
             .GetRequiredService<IUseCaseValidator>()
             .ValidateAsync(root, TestContext.Current.CancellationToken);
         IReadOnlyDictionary<string, string[]>? theirs = await ValidateWithMicrosoftAsync(root, scope.ServiceProvider);
 
-        // TypeRuleFirst's IValidatableObject always fails, naming no member: keyed "" at any depth.
-        Assert.Equal(["RequiredFirst.Name", "ManyRules.Code", string.Empty], ours!.Keys);
+        // TypeRuleFirst's IValidatableObject always fails, naming no member: keyed by its path.
+        Assert.Equal(["RequiredFirst.Name", "ManyRules.Code", "TypeRuleFirst"], ours!.Keys);
         Assert.Equal(Flatten(theirs), Flatten(ours));
     }
 

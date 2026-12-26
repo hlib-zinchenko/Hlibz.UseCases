@@ -13,8 +13,8 @@ public interface IUseCaseValidator
     /// <param name="value">The use case (or a type reachable from one).</param>
     /// <param name="cancellationToken">Stops the work.</param>
     /// <returns>
-    /// The errors keyed by property path (<c>Costs[0].Value</c>; <c>""</c> for a rule on the
-    /// whole object), or <see langword="null"/> when there are none or the type has no rule.
+    /// The errors keyed by property path (<c>Costs[0].Value</c>; <c>Costs[0]</c> for a rule on that
+    /// whole object, <c>""</c> for one on <paramref name="value"/> itself), or <see langword="null"/> when there are none or the type has no rule.
     /// </returns>
     ValueTask<IReadOnlyDictionary<string, string[]>?> ValidateAsync(
         object value,

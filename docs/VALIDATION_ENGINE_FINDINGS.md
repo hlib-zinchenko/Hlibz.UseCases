@@ -25,7 +25,7 @@ itself.
 | How are types found? | Only types marked `[ValidatableType]`, or reachable through a marked type's properties, **in a project that itself calls `AddValidation()`** (otherwise warning ASP0038, and nothing is generated). |
 | Host sees another assembly's records? | **No.** The host's `AddValidation()` registers the host's types only. A library's own `AddValidation()` call registers its types, and several calls compose (each adds a resolver). `Module2`, with no call, is never found. |
 | Mark once, on `IUseCase` or a base record? | **No.** `[ValidatableType]` is valid on classes only (CS0592 on an interface), and a marked base record doesn't register its derived records. Reachability does: a type used as a property of a marked type is registered. |
-| Error keys | Raw property paths: `Name`, `Household.Adults`, `Costs[0].Value`. A whole-object `ValidationResult` with no member names is keyed `""`. That's what Hlibz.Results.AspNetCore wants (it applies the JSON naming policy itself). |
+| Error keys | Raw property paths: `Name`, `Household.Adults`, `Costs[0].Value`. A whole-object `ValidationResult` with no member names is keyed `""` (since 11.0.1 by the object's path, `""` only for the root, and so is ours). That's what Hlibz.Results.AspNetCore wants (it applies the JSON naming policy itself). |
 | `IValidatableObject` order | Runs only when every property rule passed: `CreateCityCommand("Big", 2000, ...)` reports only the range error, not the cross-field one. |
 | .NET 10 | `[ValidatableType]` is `[Experimental("ASP0029")]`: an **error** on every use in consumer code until they suppress it. `internal` records aren't supported (not found); on .NET 11 they are. |
 | API across 10 and 11 | Different: 10 has `IValidatableInfo`, a required `ValidateContext.ValidationContext`, `Dictionary<string, string[]>` errors. 11 has `IValidatableTypeInfo`, `ValidateContext.ServiceProvider`, `IReadOnlyDictionary<string, IReadOnlyList<ValidationError>>` errors. A package targeting both needs two code paths. |
@@ -62,7 +62,7 @@ manifest, so it also emits each record's validator:
   know: attributes on properties and record constructor parameters, run through
   `ValidationAttribute.GetValidationResult` with a `ValidationContext` (member and display
   name, the service provider); nested objects and collection items with indexed paths;
-  `IValidatableObject` only after every property rule passed; `""` for a whole-object error; a
+  `IValidatableObject` only after every property rule passed; the object's path for a whole-object error (`""` for the root); a
   depth limit.
 - **One runtime API** on net10.0 and net11.0, using only `System.ComponentModel.DataAnnotations`
   (in the BCL). No package dependency at all.

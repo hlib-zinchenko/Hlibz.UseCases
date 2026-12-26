@@ -16,7 +16,8 @@ public sealed record ParityRoot(
     Derived Derived,
     Passwords Passwords,
     Deep Deep,
-    WithStruct WithStruct) : IUseCase;
+    WithStruct WithStruct,
+    Schedule Schedule) : IUseCase;
 
 internal sealed class ParityRootHandler : IUseCaseHandler<ParityRoot>
 {
@@ -48,7 +49,7 @@ public sealed record Line([Required] string? Sku, [Range(1, 100)] int Quantity);
 
 /// <summary>
 /// IValidatableObject runs only when every property passed; a result naming no member is keyed
-/// "" wherever the object sits.
+/// by the object's path.
 /// </summary>
 [ValidatableType]
 public sealed record WholeObjectRules([Range(0, 10)] int Min, [Range(0, 10)] int Max, Window Window)
@@ -80,6 +81,10 @@ public sealed record Window(int From, int To) : IValidatableObject
         }
     }
 }
+
+/// <summary>Whole-object rules of items, one level below the root.</summary>
+[ValidatableType]
+public sealed record Schedule(IReadOnlyList<Window> Windows);
 
 /// <summary>A type-level attribute runs after the properties, and stops IValidatableObject.</summary>
 [ValidatableType]
