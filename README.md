@@ -353,7 +353,7 @@ builder.Services
     .WithHttpTransport()
     .WithUseCaseTools([typeof(CityTools).Assembly], tools =>
         tools.ParameterNamingPolicy = JsonNamingPolicy.SnakeCaseLower)
-    .WithToolErrors(errors => errors.Guide<CityNotFound>("No city has id {city_id}."));
+    .WithToolErrors(errors => errors.Guide<CityNotFound>("No city has id {cityId}."));
 ```
 
 - Each `[McpServerTool]` method is registered with your JSON options, and its parameters can be
@@ -388,6 +388,24 @@ reference, test projects included. In one whose handlers nothing registers with 
   <HlibzUseCasesGenerator>false</HlibzUseCasesGenerator>
 </PropertyGroup>
 ```
+
+## Agent skills
+
+`Hlibz.UseCases` and `Hlibz.UseCases.Mcp` each carry an [agent skill](https://agentskills.io): a
+short guide that tells a coding agent (Claude Code, Copilot, Codex) how to use the version you
+reference, including the mistakes a build doesn't catch.
+Agents don't read the NuGet cache, so copy the skills into your repository with
+[dotnet-package-skills](https://www.nuget.org/packages/dotnet-package-skills), a prerelease tool
+from the NuGet team:
+
+```bash
+dotnet tool install --global dotnet-package-skills --prerelease
+dotnet-package-skills install                                # .agents/skills
+dotnet-package-skills install --destination .claude/skills   # Claude Code
+```
+
+It copies the skills of the packages your projects reference directly. Read them, commit them, and
+run it again after an update.
 
 ## Performance and AOT
 

@@ -70,3 +70,7 @@ jobs:
       # A project that gets the package only indirectly compiles with the packed generator.
       - name: Packed generator
         run: .github/scripts/check-packed-generator.sh ./artifacts
+
+      # The agent skills in the packages are valid, checked as a consumer gets them.
+      - name: Packed skills
+        run: .github/scripts/check-packed-skills.sh ./artifacts

@@ -15,6 +15,8 @@
         <!-- Each package's own README (src/<Package>/README.md) is what its nuget.org page shows. -->
         <None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="\" />
         <None Include="$(MSBuildThisFileDirectory)../docs/icon.png" Pack="true" PackagePath="\" />
+        <!-- Agent skills (src/<Package>/skills/<name>/SKILL.md), which dotnet-package-skills copies into a consumer's repository. -->
+        <None Include="$(MSBuildProjectDirectory)/skills/**/*" Pack="true" PackagePath="skills/" />
     </ItemGroup>
 
 </Project>
