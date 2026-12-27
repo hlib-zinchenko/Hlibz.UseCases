@@ -24,7 +24,7 @@ internal static class MissingProperties
         }
 
         JsonElement current = value;
-        JsonTypeInfo? type = typeInfo;
+        JsonTypeInfo? type = TypeInfoOf(typeInfo.Type, typeInfo.Options);
         foreach (ArgumentPath.Segment segment in segments)
         {
             if (!TryStep(ref current, ref type, segment))
@@ -64,10 +64,7 @@ internal static class MissingProperties
                 return false;
             }
 
-            StringComparer comparer = Comparer(type);
-            next = type.Kind == JsonTypeInfoKind.Dictionary
-                ? type.ElementType
-                : type.Properties.FirstOrDefault(property => comparer.Equals(property.Name, name))?.PropertyType;
+            next = type.Kind == JsonTypeInfoKind.Dictionary ? type.ElementType : PropertyType(type, name);
         }
         else
         {
@@ -80,8 +77,21 @@ internal static class MissingProperties
             next = type.ElementType;
         }
 
-        return next is not null && type.Options.TryGetTypeInfo(next, out type);
+        type = next is null ? null : TypeInfoOf(next, type.Options);
+        return type is not null;
     }
+
+    // Null for a property read by a converter of its own: what its type requires says nothing then.
+    private static Type? PropertyType(JsonTypeInfo type, string name)
+    {
+        StringComparer comparer = Comparer(type);
+        JsonPropertyInfo? found = type.Properties.FirstOrDefault(property => comparer.Equals(property.Name, name));
+        return found is { CustomConverter: null } ? found.PropertyType : null;
+    }
+
+    // A nullable struct is read as the struct, which has the properties.
+    private static JsonTypeInfo? TypeInfoOf(Type type, JsonSerializerOptions options) =>
+        options.TryGetTypeInfo(Nullable.GetUnderlyingType(type) ?? type, out JsonTypeInfo? typeInfo) ? typeInfo : null;
 
     private static StringComparer Comparer(JsonTypeInfo type) =>
         type.Options.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;

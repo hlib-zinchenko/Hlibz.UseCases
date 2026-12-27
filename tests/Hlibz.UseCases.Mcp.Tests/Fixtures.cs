@@ -83,6 +83,66 @@ public sealed record TripPlan
 
     /// <summary>Gets a note on the trip.</summary>
     public string? Note { get; init; }
+
+    /// <summary>Gets what the trip may cost.</summary>
+    public TripBudget? Budget { get; init; }
+
+    /// <summary>Gets the days spent in each country, by its code.</summary>
+    public IReadOnlyDictionary<string, TripOptions> OptionsByCountry { get; init; } =
+        new Dictionary<string, TripOptions>();
+
+    /// <summary>Gets the deposit, written as a text such as <c>5 EUR</c>.</summary>
+    [JsonConverter(typeof(TripBudgetTextConverter))]
+    public TripBudget Deposit { get; init; }
+
+    /// <summary>Gets a part whose converter reports a path of its own.</summary>
+    public OddPath? Odd { get; init; }
+}
+
+/// <summary>What a trip may cost.</summary>
+public readonly record struct TripBudget
+{
+    /// <summary>Gets the amount.</summary>
+    public required decimal Amount { get; init; }
+
+    /// <summary>Gets the currency.</summary>
+    public required string Currency { get; init; }
+}
+
+/// <summary>Reads a budget from a text such as <c>5 EUR</c>.</summary>
+public sealed class TripBudgetTextConverter : JsonConverter<TripBudget>
+{
+    public override TripBudget Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String)
+        {
+            throw new JsonException();
+        }
+
+        string[] parts = reader.GetString()!.Split(' ');
+        return new TripBudget
+        {
+            Amount = decimal.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture),
+            Currency = parts[1],
+        };
+    }
+
+    public override void Write(Utf8JsonWriter writer, TripBudget value, JsonSerializerOptions options) =>
+        writer.WriteStringValue($"{value.Amount} {value.Currency}");
+}
+
+/// <summary>A value whose converter reports an index no array has.</summary>
+[JsonConverter(typeof(OddPathConverter))]
+public sealed record OddPath;
+
+/// <summary>Always fails, at an index no array has.</summary>
+public sealed class OddPathConverter : JsonConverter<OddPath>
+{
+    public override OddPath Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        throw new JsonException("Odd.", "$[99999999999]", 0, 0);
+
+    public override void Write(Utf8JsonWriter writer, OddPath value, JsonSerializerOptions options) =>
+        writer.WriteNullValue();
 }
 
 /// <summary>How a trip is booked.</summary>

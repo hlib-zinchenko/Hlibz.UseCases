@@ -11,8 +11,8 @@ internal static partial class ArgumentPath
 {
     /// <summary>Splits a path into its steps.</summary>
     /// <param name="path">The path.</param>
-    /// <returns>The steps; <see langword="null"/> when it has a quoted name, which isn't
-    /// followed.</returns>
+    /// <returns>The steps; <see langword="null"/> when it has a quoted name or an index over nine
+    /// digits (a converter can report any path), which aren't followed.</returns>
     public static IReadOnlyList<Segment>? Parse(string path)
     {
         MatchCollection matches = Pattern().Matches(path);
@@ -29,7 +29,7 @@ internal static partial class ArgumentPath
         ];
     }
 
-    [GeneratedRegex(@"\.(?<name>[^.\[]+)|\[(?<index>\d+)\]", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"\.(?<name>[^.\[]+)|\[(?<index>\d{1,9})\]", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex Pattern();
 
     /// <summary>One step of a path: a property's name, or an item's index.</summary>
