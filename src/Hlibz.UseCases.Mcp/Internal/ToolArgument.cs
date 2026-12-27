@@ -13,9 +13,7 @@ namespace Hlibz.UseCases.Mcp.Internal;
 /// <param name="Schema">Its schema in the input schema, which the messages describe.</param>
 internal sealed record ToolArgument(string Name, bool IsRequired, JsonTypeInfo? TypeInfo, JsonObject? Schema)
 {
-    /// <summary>
-    /// The message of a required argument, or a required property inside one, the call leaves out.
-    /// </summary>
+    /// <summary>The message of a required argument the call leaves out.</summary>
     public const string MissingMessage = "The argument is required.";
 
     /// <summary>Reads a value given for the argument.</summary>
@@ -43,11 +41,15 @@ internal sealed record ToolArgument(string Name, bool IsRequired, JsonTypeInfo? 
             IReadOnlyList<string> missing = MissingProperties.At(value, TypeInfo, path);
             return missing.Count == 0
                 ? [(Name + path, ArgumentExpectations.Describe(Schema, path))]
-                : [.. missing.Select(property => ($"{Name}{path}.{property}", MissingMessage))];
+                : [.. missing.Select(property => ($"{Name}{path}.{property}", MissingPropertyMessage(property)))];
         }
         catch (Exception exception) when (exception is FormatException or OverflowException)
         {
             return [(Name, ArgumentExpectations.Describe(Schema, string.Empty))];
         }
     }
+
+    // Names the property as the serializer reads it: Hlibz.Results.Mcp puts the error's key through
+    // the naming policy, which rewrites a [JsonPropertyName] into a name the call can't use.
+    private static string MissingPropertyMessage(string property) => $"The property {property} is required.";
 }

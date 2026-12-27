@@ -29,7 +29,7 @@ internal static partial class ArgumentPath
         ];
     }
 
-    [GeneratedRegex(@"\.(?<name>[^.\[]+)|\[(?<index>\d{1,9})\]", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"\.(?<name>[^.\[]+)|\[(?<index>[0-9]{1,9})\]", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
     private static partial Regex Pattern();
 
     /// <summary>One step of a path: a property's name, or an item's index.</summary>

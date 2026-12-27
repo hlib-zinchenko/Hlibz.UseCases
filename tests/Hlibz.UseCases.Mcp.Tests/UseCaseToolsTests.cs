@@ -173,7 +173,7 @@ public sealed class UseCaseToolsTests
 
         KeyValuePair<string, string[]> error = Assert.Single(ValidationErrors(result));
         Assert.Equal("plan.options", error.Key);
-        Assert.Equal(["The argument is required."], error.Value);
+        Assert.Equal(["The property options is required."], error.Value);
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public sealed class UseCaseToolsTests
 
         KeyValuePair<string, string[]> error = Assert.Single(ValidationErrors(result));
         Assert.Equal("plan.stops[1].nights", error.Key);
-        Assert.Equal(["The argument is required."], error.Value);
+        Assert.Equal(["The property nights is required."], error.Value);
     }
 
     [Fact]
@@ -276,6 +276,26 @@ public sealed class UseCaseToolsTests
         CallToolResult result = await server.CallAsync("plan_trip", new() { ["plan"] = Plan("odd", new Dictionary<string, object?>()) });
 
         Assert.StartsWith("plan", Assert.Single(ValidationErrors(result)).Key, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Call_WithAConverterReportingANonAsciiIndex_StillReturnsValidationFailed()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync("plan_trip", new() { ["plan"] = Plan("odd", "$[\u0663]") });
+
+        Assert.StartsWith("plan", Assert.Single(ValidationErrors(result)).Key, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Call_WithMissingRequiredPropertyNamedByAnAttribute_GivesItsExactName()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync("plan_trip", new() { ["plan"] = Plan("payment", new Dictionary<string, object?>()) });
+
+        Assert.Equal(["The property payMethod is required."], Assert.Single(ValidationErrors(result)).Value);
     }
 
     [Fact]

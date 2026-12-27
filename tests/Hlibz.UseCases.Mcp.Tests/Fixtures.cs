@@ -95,8 +95,19 @@ public sealed record TripPlan
     [JsonConverter(typeof(TripBudgetTextConverter))]
     public TripBudget Deposit { get; init; }
 
+    /// <summary>Gets how the trip is paid.</summary>
+    public TripPayment? Payment { get; init; }
+
     /// <summary>Gets a part whose converter reports a path of its own.</summary>
     public OddPath? Odd { get; init; }
+}
+
+/// <summary>How a trip is paid, under a name the naming policy wouldn't give.</summary>
+public sealed record TripPayment
+{
+    /// <summary>Gets the method.</summary>
+    [JsonPropertyName("payMethod")]
+    public required string Method { get; init; }
 }
 
 /// <summary>What a trip may cost.</summary>
@@ -131,15 +142,19 @@ public sealed class TripBudgetTextConverter : JsonConverter<TripBudget>
         writer.WriteStringValue($"{value.Amount} {value.Currency}");
 }
 
-/// <summary>A value whose converter reports an index no array has.</summary>
+/// <summary>A value whose converter reports a path of its own.</summary>
 [JsonConverter(typeof(OddPathConverter))]
 public sealed record OddPath;
 
-/// <summary>Always fails, at an index no array has.</summary>
+/// <summary>Always fails, at the path the value gives, or else at an index no array has.</summary>
 public sealed class OddPathConverter : JsonConverter<OddPath>
 {
     public override OddPath Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        throw new JsonException("Odd.", "$[99999999999]", 0, 0);
+        throw new JsonException(
+            "Odd.",
+            reader.TokenType == JsonTokenType.String ? reader.GetString() : "$[99999999999]",
+            0,
+            0);
 
     public override void Write(Utf8JsonWriter writer, OddPath value, JsonSerializerOptions options) =>
         writer.WriteNullValue();

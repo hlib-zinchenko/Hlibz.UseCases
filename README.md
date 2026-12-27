@@ -366,7 +366,8 @@ builder.Services
   `_meta` with your guidance. A filter's declared errors are there too.
 - An argument that is missing or can't be read as its parameter's type fails the call with
   `ValidationFailed`, keyed by the argument's name, before the SDK binds it. A required property
-  missing inside one is keyed by its own path (`plan.options`).
+  missing inside one is keyed by its own path (`plan.options`), unless only a derived type
+  (`[JsonDerivedType]`) requires it: then the key is the path of the object that lacks it.
 
 ## Build errors
 

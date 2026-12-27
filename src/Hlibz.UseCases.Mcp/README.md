@@ -60,10 +60,11 @@ the assemblies, as `WithToolsFromAssembly` would, with what that can't take:
   bad value inside a record), fails the call with `ValidationFailed`, keyed by the argument's
   published name (`city_id`, `command.city_id`) with what its schema expects ("Expected a string
   in the uuid format."). The `required` properties a record leaves out are each keyed by
-  their own path (`plan.options`: "The argument is required."), one record at a time. The SDK would
-  throw while binding instead, and the model would get a generic error it can't act on. So every
-  tool that takes arguments lists `ValidationFailed`, even one that runs no use case, and needs its
-  guidance.
+  their own path (`plan.options`: "The property options is required."), one record at a time. One
+  that only a derived type (`[JsonDerivedType]`) requires isn't named: the error is keyed by the
+  record's path. The SDK would throw while binding instead, and the model would get a generic error
+  it can't act on. So every tool that takes arguments lists `ValidationFailed`, even one that runs
+  no use case, and needs its guidance.
 
 `TransformInputSchema` makes a last change to each input schema (leaving out a value no use case
 accepts, say). Every tool needs a `Name`, which its errors are listed under. A tool returning an
