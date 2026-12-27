@@ -13,6 +13,8 @@ tool parameters' rules, renames the parameters (`Internal/RenamedParametersTool`
 as its parameter's type with the tool's JSON options before the SDK binds it and throws
 `ValidationFailed` for one missing or unreadable: the SDK's own binding failure reaches no filter
 as a `ToolErrorException` and goes out as a generic error (checked on SDK 2.4.0).
+`Internal/FailedValue` follows the path System.Text.Json reports and corrects an item's index,
+which is the collection's count (a set drops repeated items);
 `Internal/MissingProperties` and `Internal/MissingDiscriminator` name what a value inside an
 argument lacks, which System.Text.Json reports only at the object's path or not at all;
 `Internal/UseCaseToolErrors` is the `IToolErrorSource` answering `IUseCaseCatalog.ErrorsOf` for

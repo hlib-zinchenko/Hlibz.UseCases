@@ -31,10 +31,20 @@ internal static class ReadTypes
             return Of(type.ElementType, type.Options);
         }
 
-        StringComparer comparer = NameComparer(type);
-        JsonPropertyInfo? found = type.Properties.FirstOrDefault(property => comparer.Equals(property.Name, name));
-        return found is { CustomConverter: null } ? Of(found.PropertyType, type.Options) : null;
+        return Property(type, name) is { CustomConverter: null } found ? Of(found.PropertyType, type.Options) : null;
     }
+
+    /// <summary>How numbers are read under a name in an object, when it says so itself.</summary>
+    /// <param name="type">How the object is read.</param>
+    /// <param name="name">The name, as the object writes it.</param>
+    /// <param name="inherited">The handling the object itself is read with, which a dictionary
+    /// passes on to its values.</param>
+    /// <returns>The handling its property or its type sets; <see langword="null"/> for the
+    /// options' own.</returns>
+    public static JsonNumberHandling? NumbersOf(JsonTypeInfo type, string name, JsonNumberHandling? inherited) =>
+        type.Kind == JsonTypeInfoKind.Dictionary
+            ? inherited ?? type.NumberHandling
+            : Property(type, name)?.NumberHandling ?? type.NumberHandling;
 
     /// <summary>The derived type an object's discriminator chooses.</summary>
     /// <param name="value">The object.</param>
@@ -61,6 +71,12 @@ internal static class ReadTypes
     /// <returns>The comparer.</returns>
     public static StringComparer NameComparer(JsonTypeInfo type) =>
         type.Options.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private static JsonPropertyInfo? Property(JsonTypeInfo type, string name)
+    {
+        StringComparer comparer = NameComparer(type);
+        return type.Properties.FirstOrDefault(property => comparer.Equals(property.Name, name));
+    }
 
     // Unless the options allow it anywhere, only other metadata ($id) can come before it.
     private static JsonElement? Discriminator(

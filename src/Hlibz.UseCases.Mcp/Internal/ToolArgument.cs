@@ -38,10 +38,11 @@ internal sealed record ToolArgument(string Name, bool IsRequired, JsonTypeInfo? 
         catch (JsonException exception)
         {
             string path = exception.Path is ['$', .. string rest] ? rest : string.Empty;
-            IReadOnlyList<(string Path, string Name)> missing = MissingProperties.At(value, TypeInfo, path);
+            FailedValue failed = FailedValue.At(value, TypeInfo, path);
+            IReadOnlyList<string> missing = MissingProperties.Of(failed);
             return missing.Count == 0
-                ? [(Name + path, ArgumentExpectations.Describe(Schema, path))]
-                : [.. missing.Select(property => (Name + property.Path, MissingPropertyMessage(property.Name)))];
+                ? [(Name + failed.Path, ArgumentExpectations.Describe(Schema, failed.Path))]
+                : [.. missing.Select(property => (Name + failed.Path + ArgumentPath.To(property), MissingPropertyMessage(property)))];
         }
         catch (NotSupportedException) when (MissingDiscriminator.Find(value, TypeInfo) is { } discriminator)
         {
