@@ -1,12 +1,10 @@
-using System.Text.RegularExpressions;
-
 namespace Hlibz.UseCases.Mcp.Internal;
 
 /// <summary>
 /// Says what an argument's schema expects, for a value that can't be read: one of its
 /// <c>enum</c> values, or its <c>type</c> with its <c>format</c>.
 /// </summary>
-internal static partial class ArgumentExpectations
+internal static class ArgumentExpectations
 {
     /// <summary>The message when the schema says nothing usable.</summary>
     public const string Unknown = "The value has the wrong type or format.";
@@ -22,13 +20,11 @@ internal static partial class ArgumentExpectations
     // The schema at path: a property's under "properties", an item's under "items"; null when the
     // schema doesn't say (a $ref, a property it doesn't list, a quoted name).
     private static JsonObject? At(JsonObject? schema, string path) =>
-        Segment().Replace(path, string.Empty).Length == 0
-            ? Segment().Matches(path).Aggregate(
-                schema,
-                static (current, segment) => segment.Groups["name"] is { Success: true } name
-                    ? current?["properties"]?[name.Value] as JsonObject
-                    : current?["items"] as JsonObject)
-            : null;
+        ArgumentPath.Parse(path)?.Aggregate(
+            schema,
+            static (current, segment) => segment.Name is { } name
+                ? current?["properties"]?[name] as JsonObject
+                : current?["items"] as JsonObject);
 
     private static string? Expected(JsonObject schema)
     {
@@ -60,7 +56,4 @@ internal static partial class ArgumentExpectations
 
     private static string Text(JsonNode? value) =>
         value is JsonValue text && text.TryGetValue(out string? s) ? s : value?.ToJsonString() ?? "null";
-
-    [GeneratedRegex(@"\.(?<name>[^.\[]+)|\[\d+\]", RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture)]
-    private static partial Regex Segment();
 }

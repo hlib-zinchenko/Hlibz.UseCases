@@ -163,6 +163,80 @@ public sealed class UseCaseToolsTests
     }
 
     [Fact]
+    public async Task Call_WithMissingRequiredProperty_NamesIt()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync(
+            "plan_trip",
+            new() { ["plan"] = new Dictionary<string, object?> { ["name"] = "Carpathians" } });
+
+        KeyValuePair<string, string[]> error = Assert.Single(ValidationErrors(result));
+        Assert.Equal("plan.options", error.Key);
+        Assert.Equal(["The argument is required."], error.Value);
+    }
+
+    [Fact]
+    public async Task Call_WithSeveralMissingRequiredProperties_NamesEach()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync(
+            "plan_trip",
+            new() { ["plan"] = new Dictionary<string, object?> { ["note"] = "In May" } });
+
+        Assert.Equal(["plan.name", "plan.options"], ValidationErrors(result).Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Call_WithMissingRequiredPropertyOfAnItem_KeysItByItsPath()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync(
+            "plan_trip",
+            new()
+            {
+                ["plan"] = new Dictionary<string, object?>
+                {
+                    ["name"] = "Carpathians",
+                    ["options"] = new Dictionary<string, object?> { ["is_refundable"] = true },
+                    ["stops"] = new object[]
+                    {
+                        new Dictionary<string, object?> { ["city_id"] = Lviv, ["nights"] = 1 },
+                        new Dictionary<string, object?> { ["city_id"] = Lviv },
+                    },
+                },
+            });
+
+        KeyValuePair<string, string[]> error = Assert.Single(ValidationErrors(result));
+        Assert.Equal("plan.stops[1].nights", error.Key);
+        Assert.Equal(["The argument is required."], error.Value);
+    }
+
+    [Fact]
+    public async Task Call_WithPropertiesInAnotherCase_NamesOnlyTheMissingOne()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync(
+            "plan_trip",
+            new() { ["plan"] = new Dictionary<string, object?> { ["Name"] = "Carpathians" } });
+
+        Assert.Equal("plan.options", Assert.Single(ValidationErrors(result)).Key);
+    }
+
+    [Fact]
+    public async Task Call_WithATextForARecord_SaysItExpectsAnObject()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync("plan_trip", new() { ["plan"] = "Carpathians" });
+
+        Assert.Equal(["Expected an object."], ValidationErrors(result)["plan"]);
+    }
+
+    [Fact]
     public async Task Call_WithNullForValueType_ReturnsValidationFailed()
     {
         await using McpTestServer server = await McpTestServer.StartAsync();

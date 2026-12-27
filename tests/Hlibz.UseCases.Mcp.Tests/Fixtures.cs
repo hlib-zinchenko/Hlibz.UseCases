@@ -69,9 +69,46 @@ internal sealed class PingQueryHandler : IPingQueryHandler
         Task.FromResult<Result<string>>("pong");
 }
 
+/// <summary>A trip to plan.</summary>
+public sealed record TripPlan
+{
+    /// <summary>Gets the trip's name.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>Gets how the trip is booked.</summary>
+    public required TripOptions Options { get; init; }
+
+    /// <summary>Gets the stops on the way.</summary>
+    public IReadOnlyCollection<TripStop> Stops { get; init; } = [];
+
+    /// <summary>Gets a note on the trip.</summary>
+    public string? Note { get; init; }
+}
+
+/// <summary>How a trip is booked.</summary>
+public sealed record TripOptions
+{
+    /// <summary>Gets a value indicating whether the trip can be refunded.</summary>
+    public required bool IsRefundable { get; init; }
+}
+
+/// <summary>One stop of a trip.</summary>
+public sealed record TripStop
+{
+    /// <summary>Gets the city to stop in.</summary>
+    public required CityId CityId { get; init; }
+
+    /// <summary>Gets how many nights to stay.</summary>
+    public required int Nights { get; init; }
+}
+
 [McpServerToolType]
 public static class CityTools
 {
+    [McpServerTool(Name = "plan_trip", ReadOnly = true)]
+    [Description("Plans a trip.")]
+    public static string PlanTrip(TripPlan plan) => $"{plan.Name}: {plan.Stops.Count}";
+
     [McpServerTool(Name = "rename_city", UseStructuredContent = true)]
     [Description("Renames a city.")]
     public static async Task<CityDto> RenameAsync(

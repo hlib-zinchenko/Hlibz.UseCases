@@ -13,35 +13,41 @@ namespace Hlibz.UseCases.Mcp.Internal;
 /// <param name="Schema">Its schema in the input schema, which the messages describe.</param>
 internal sealed record ToolArgument(string Name, bool IsRequired, JsonTypeInfo? TypeInfo, JsonObject? Schema)
 {
-    /// <summary>The message of a required argument the call leaves out.</summary>
+    /// <summary>
+    /// The message of a required argument, or a required property inside one, the call leaves out.
+    /// </summary>
     public const string MissingMessage = "The argument is required.";
 
     /// <summary>Reads a value given for the argument.</summary>
     /// <param name="value">The value.</param>
     /// <returns>
     /// Where it can't be read (the argument's name, then the path inside it) and what was
-    /// expected there; <see langword="null"/> when it can be.
+    /// expected there: each required property an object leaves out, or the one value that can't
+    /// be read; empty when it can be.
     /// </returns>
-    public (string Key, string Message)? Read(JsonElement value)
+    public IReadOnlyList<(string Key, string Message)> Read(JsonElement value)
     {
         if (TypeInfo is null)
         {
-            return null;
+            return [];
         }
 
         try
         {
             _ = JsonSerializer.Deserialize(value, TypeInfo);
-            return null;
+            return [];
         }
         catch (JsonException exception)
         {
             string path = exception.Path is ['$', .. string rest] ? rest : string.Empty;
-            return (Name + path, ArgumentExpectations.Describe(Schema, path));
+            IReadOnlyList<string> missing = MissingProperties.At(value, TypeInfo, path);
+            return missing.Count == 0
+                ? [(Name + path, ArgumentExpectations.Describe(Schema, path))]
+                : [.. missing.Select(property => ($"{Name}{path}.{property}", MissingMessage))];
         }
         catch (Exception exception) when (exception is FormatException or OverflowException)
         {
-            return (Name, ArgumentExpectations.Describe(Schema, string.Empty));
+            return [(Name, ArgumentExpectations.Describe(Schema, string.Empty))];
         }
     }
 }
