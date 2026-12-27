@@ -100,6 +100,89 @@ public sealed record TripPlan
 
     /// <summary>Gets a part whose converter reports a path of its own.</summary>
     public OddPath? Odd { get; init; }
+
+    /// <summary>Gets the distinct stops that are booked.</summary>
+    public IReadOnlySet<TripStop> BookedStops { get; init; } = new HashSet<TripStop>();
+
+    /// <summary>Gets the distinct days, each with its distinct stops.</summary>
+    public IReadOnlySet<TripDay> Days { get; init; } = new HashSet<TripDay>();
+
+    /// <summary>Gets the stops added to the one every trip has.</summary>
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+    public IList<TripStop> ExtraStops { get; } = [new TripStop { CityId = default, Nights = 1 }];
+
+    /// <summary>Gets how the traveller gets there.</summary>
+    public TripTransport? Transport { get; init; }
+
+    /// <summary>Gets where the traveller sleeps.</summary>
+    public TripLodging? Lodging { get; init; }
+
+    /// <summary>Gets a part whose name a path quotes.</summary>
+    [JsonPropertyName("travel insurance")]
+    public TripInsurance? Insurance { get; init; }
+}
+
+/// <summary>A day of a trip, equal to another by its number alone.</summary>
+public sealed record TripDay
+{
+    /// <summary>Gets the day's number.</summary>
+    public required int Number { get; init; }
+
+    /// <summary>Gets the stops, one entry each.</summary>
+    public IReadOnlySet<TripStop> Stops { get; init; } = new HashSet<TripStop>();
+
+    public bool Equals(TripDay? other) => other?.Number == Number;
+
+    public override int GetHashCode() => Number;
+}
+
+/// <summary>How a traveller gets there: any way, or one of the known ones.</summary>
+[JsonDerivedType(typeof(TripTrain), "train")]
+public record TripTransport
+{
+    /// <summary>Gets the company.</summary>
+    public required string Company { get; init; }
+}
+
+/// <summary>A train.</summary>
+public sealed record TripTrain : TripTransport
+{
+    /// <summary>Gets the seat.</summary>
+    public required int Seat { get; init; }
+
+    /// <summary>Gets the options of the ticket.</summary>
+    public TripOptions? Ticket { get; init; }
+}
+
+/// <summary>Where a traveller sleeps: always one of the known kinds.</summary>
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
+[JsonDerivedType(typeof(TripHotel), "hotel")]
+[JsonDerivedType(typeof(TripCamping), 2)]
+public abstract record TripLodging;
+
+/// <summary>A hotel.</summary>
+public sealed record TripHotel : TripLodging
+{
+    /// <summary>Gets the number of stars.</summary>
+    public required int Stars { get; init; }
+}
+
+/// <summary>A camping.</summary>
+public sealed record TripCamping : TripLodging
+{
+    /// <summary>Gets the pitch.</summary>
+    public required string Pitch { get; init; }
+}
+
+/// <summary>An abstract type that names no derived one, so nothing can be read as it.</summary>
+public abstract record TripUnsupported;
+
+/// <summary>A trip's insurance.</summary>
+public sealed record TripInsurance
+{
+    /// <summary>Gets the number of the policy.</summary>
+    [JsonPropertyName("policy no.")]
+    public required string PolicyNumber { get; init; }
 }
 
 /// <summary>How a trip is paid, under a name the naming policy wouldn't give.</summary>
@@ -183,6 +266,14 @@ public static class CityTools
     [McpServerTool(Name = "plan_trip", ReadOnly = true)]
     [Description("Plans a trip.")]
     public static string PlanTrip(TripPlan plan) => $"{plan.Name}: {plan.Stops.Count}";
+
+    [McpServerTool(Name = "book_transport", ReadOnly = true)]
+    [Description("Books a way to travel.")]
+    public static string BookTransport(TripTransport transport) => transport.Company;
+
+    [McpServerTool(Name = "book_unsupported", ReadOnly = true)]
+    [Description("Takes a type no JSON can be read as.")]
+    public static string BookUnsupported(TripUnsupported unsupported) => $"{unsupported}";
 
     [McpServerTool(Name = "rename_city", UseStructuredContent = true)]
     [Description("Renames a city.")]

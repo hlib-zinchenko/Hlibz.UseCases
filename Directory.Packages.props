@@ -5,8 +5,8 @@
     <ItemGroup>
         <!-- A minimum: packed as ">= 3.0.0", so an app picks any newer 3.x itself. -->
         <PackageVersion Include="Hlibz.Results" Version="3.0.0" />
-        <!-- Hlibz.UseCases.Mcp: minimums too. -->
-        <PackageVersion Include="Hlibz.Results.Mcp" Version="3.0.0" />
+        <!-- Hlibz.UseCases.Mcp: minimums too. Hlibz.Results.Mcp 3.2.1 keeps quoted names in keys. -->
+        <PackageVersion Include="Hlibz.Results.Mcp" Version="3.2.1" />
         <PackageVersion Include="Hlibz.XmlDocs.AI" Version="1.0.0" />
         <PackageVersion Include="ModelContextProtocol" Version="2.4.0" />
         <!-- Samples only: Atlas.Api sends the use cases' results as HTTP responses. -->

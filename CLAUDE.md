@@ -12,7 +12,9 @@ tool parameters' rules, renames the parameters (`Internal/RenamedParametersTool`
 `TransformInputSchema` and wraps it in `Internal/ArgumentCheckingTool`, which reads each argument
 as its parameter's type with the tool's JSON options before the SDK binds it and throws
 `ValidationFailed` for one missing or unreadable: the SDK's own binding failure reaches no filter
-as a `ToolErrorException` and goes out as a generic error (checked on SDK 2.4.0);
+as a `ToolErrorException` and goes out as a generic error (checked on SDK 2.4.0).
+`Internal/MissingProperties` and `Internal/MissingDiscriminator` name what a value inside an
+argument lacks, which System.Text.Json reports only at the object's path or not at all;
 `Internal/UseCaseToolErrors` is the `IToolErrorSource` answering `IUseCaseCatalog.ErrorsOf` for
 each tool's use case, plus `ValidationFailed` for any tool that takes arguments). It depends on Hlibz.Results.Mcp,
 Hlibz.XmlDocs.AI and ModelContextProtocol; the core package never does. Its tests run an in-memory
