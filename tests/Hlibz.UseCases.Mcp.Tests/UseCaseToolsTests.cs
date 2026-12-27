@@ -4,6 +4,8 @@ public sealed class UseCaseToolsTests
 {
     private static readonly Guid Lviv = Guid.Parse("11111111-1111-1111-1111-111111111111");
 
+    private static readonly string Stop = $$"""{ "city_id": "{{Lviv}}", "nights": 1 }""";
+
     [Fact]
     public async Task InputSchema_WithNamingPolicy_NamesParametersByIt()
     {
@@ -298,6 +300,164 @@ public sealed class UseCaseToolsTests
         Assert.Equal(["The property payMethod is required."], Assert.Single(ValidationErrors(result)).Value);
     }
 
+    [Theory]
+    [InlineData("New York", "plan.options_by_country['New York'].is_refundable")]
+    [InlineData("St. Louis", "plan.options_by_country['St. Louis'].is_refundable")]
+    [InlineData("a/b", "plan.options_by_country['a/b'].is_refundable")]
+    [InlineData("a.b", "plan.options_by_country['a.b'].is_refundable")]
+    [InlineData("it's", @"plan.options_by_country['it\'s'].is_refundable")]
+    [InlineData("x'].y", @"plan.options_by_country['x\'].y'].is_refundable")]
+    [InlineData(@"a\b", @"plan.options_by_country['a\\b'].is_refundable")]
+    [InlineData("a[0]", "plan.options_by_country['a[0]'].is_refundable")]
+    public async Task Call_WithMissingRequiredPropertyBelowAQuotedKey_NamesIt(string country, string key)
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync(
+            "options_by_country",
+            new Dictionary<string, object?> { [country] = new Dictionary<string, object?>() });
+
+        Assert.Equal(key, error.Key);
+        Assert.Equal(["The property is_refundable is required."], error.Value);
+    }
+
+    [Fact]
+    public async Task Call_WithMissingRequiredPropertyWhoseNameIsQuoted_QuotesItInTheKey()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync("travel insurance", Json("{}"));
+
+        Assert.Equal("plan['travel insurance']['policy no.']", error.Key);
+        Assert.Equal(["The property policy no. is required."], error.Value);
+    }
+
+    [Theory]
+    [InlineData("$['it's']")]
+    [InlineData("$['open")]
+    [InlineData(@"$['a\b']")]
+    public async Task Call_WithAConverterReportingAPathThatCannotBeParsed_StillReturnsValidationFailed(string path)
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync("odd", path);
+
+        Assert.StartsWith("plan", error.Key, StringComparison.Ordinal);
+        Assert.Equal(["The value has the wrong type or format."], error.Value);
+    }
+
+    [Fact]
+    public async Task Call_WithARepeatedItemBeforeTheIncompleteOneOfASet_KeysItByItsPositionInTheArray()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync(
+            "booked_stops",
+            Json($$"""[{{Stop}}, {{Stop}}, { "city_id": "{{Lviv}}" }]"""));
+
+        Assert.Equal("plan.booked_stops[2].nights", error.Key);
+        Assert.Equal(["The property nights is required."], error.Value);
+    }
+
+    [Fact]
+    public async Task Call_WithRepeatedItemsInASetInsideASet_KeysTheIncompleteOneByItsPositionInEach()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync(
+            "days",
+            Json($$"""[{ "number": 1 }, { "number": 1 }, { "number": 2, "stops": [{{Stop}}, {{Stop}}, { "nights": 1 }] }]"""));
+
+        Assert.Equal("plan.days[2].stops[2].city_id", error.Key);
+    }
+
+    [Fact]
+    public async Task Call_WithAnIncompleteItemForACollectionWithItemsOfItsOwn_KeysItByItsPositionInTheArray()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync(
+            "extra_stops",
+            Json($$"""[{{Stop}}, { "city_id": "{{Lviv}}" }, {{Stop}}]"""));
+
+        Assert.Equal("plan.extra_stops[1].nights", error.Key);
+    }
+
+    [Fact]
+    public async Task Call_WithAnUnreadableItemBeforeAnIncompleteOneOfAList_KeysTheFirst()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync("stops", Json("[5, {}]"));
+
+        Assert.Equal("plan.stops[0]", error.Key);
+    }
+
+    [Fact]
+    public async Task Call_WithMissingPropertyOnlyTheDerivedTypeRequires_NamesIt()
+    {
+        KeyValuePair<string, string[]> error = await ErrorAsync(
+            "book_transport", "transport", Json("""{ "$type": "train", "company": "UZ" }"""));
+
+        Assert.Equal("transport.seat", error.Key);
+        Assert.Equal(["The property seat is required."], error.Value);
+    }
+
+    [Fact]
+    public async Task Call_WithMissingPropertyOfANestedDerivedType_NamesIt()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync(
+            "transport", Json("""{ "$type": "train", "company": "UZ" }"""));
+
+        Assert.Equal("plan.transport.seat", error.Key);
+    }
+
+    [Fact]
+    public async Task Call_WithMissingPropertyBelowADerivedTypesOwnProperty_NamesIt()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync(
+            "transport", Json("""{ "$type": "train", "company": "UZ", "seat": 1, "ticket": {} }"""));
+
+        Assert.Equal("plan.transport.ticket.is_refundable", error.Key);
+    }
+
+    [Theory]
+    [InlineData("\"hotel\"", "plan.lodging.stars")]
+    [InlineData("2", "plan.lodging.pitch")]
+    public async Task Call_WithACustomDiscriminator_NamesThePropertyItsTypeRequires(string kind, string key)
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync("lodging", Json($$"""{ "kind": {{kind}} }"""));
+
+        Assert.Equal(key, error.Key);
+    }
+
+    [Theory]
+    [InlineData("transport", """{ "$type": "plane", "company": "UIA" }""")]
+    [InlineData("transport", """{ "$type": 5, "company": "UIA" }""")]
+    [InlineData("lodging", """{ "kind": "tent" }""")]
+    public async Task Call_WithAnUnknownDiscriminator_ReturnsValidationFailed(string property, string json)
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync(property, Json(json));
+
+        Assert.Equal($"plan.{property}", error.Key);
+    }
+
+    [Fact]
+    public async Task Call_WithoutDiscriminatorForAConcreteBase_NamesWhatTheBaseRequires()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync("transport", Json("{}"));
+
+        Assert.Equal("plan.transport.company", error.Key);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{ "stars": 5, "kind": "hotel" }""")]
+    public async Task Call_WithoutLeadingDiscriminatorForAnAbstractBase_SaysWhichOnesThereAre(string json)
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync("lodging", Json(json));
+
+        Assert.Equal("plan.lodging.kind", error.Key);
+        Assert.Equal(["The property kind must come first and be one of: hotel, 2."], error.Value);
+    }
+
+    [Fact]
+    public async Task Call_WithATypeNothingCanBeReadAs_DoesNotBlameTheArguments()
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+
+        CallToolResult result = await server.CallAsync("book_unsupported", new() { ["unsupported"] = Json("{}") });
+
+        Assert.True(result.IsError);
+        Assert.Null(result.StructuredContent);
+    }
+
     [Fact]
     public async Task Call_WithATextForARecord_SaysItExpectsAnObject()
     {
@@ -373,6 +533,17 @@ public sealed class UseCaseToolsTests
         await using McpTestServer server = await McpTestServer.StartAsync();
 
         Assert.Equal(["validation_failed", "concurrency_conflict"], await server.ErrorCodesAsync("ping_with"));
+    }
+
+    /// <summary>The one error of a plan with all it requires, and one more property.</summary>
+    private static Task<KeyValuePair<string, string[]>> PlanErrorAsync(string property, object? value) =>
+        ErrorAsync("plan_trip", "plan", Plan(property, value));
+
+    /// <summary>The one error of a call with one argument.</summary>
+    private static async Task<KeyValuePair<string, string[]>> ErrorAsync(string tool, string argument, object? value)
+    {
+        await using McpTestServer server = await McpTestServer.StartAsync();
+        return Assert.Single(ValidationErrors(await server.CallAsync(tool, new() { [argument] = value })));
     }
 
     /// <summary>JSON sent as written. The errors come back keyed in snake_case all the same.</summary>

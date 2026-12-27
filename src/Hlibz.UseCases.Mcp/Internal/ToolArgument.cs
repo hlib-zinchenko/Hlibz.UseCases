@@ -20,8 +20,8 @@ internal sealed record ToolArgument(string Name, bool IsRequired, JsonTypeInfo? 
     /// <param name="value">The value.</param>
     /// <returns>
     /// Where it can't be read (the argument's name, then the path inside it) and what was
-    /// expected there: each required property an object leaves out, or the one value that can't
-    /// be read; empty when it can be.
+    /// expected there: each required property an object leaves out, the discriminator an
+    /// abstract type needs, or the one value that can't be read; empty when it can be.
     /// </returns>
     public IReadOnlyList<(string Key, string Message)> Read(JsonElement value)
     {
@@ -38,10 +38,14 @@ internal sealed record ToolArgument(string Name, bool IsRequired, JsonTypeInfo? 
         catch (JsonException exception)
         {
             string path = exception.Path is ['$', .. string rest] ? rest : string.Empty;
-            IReadOnlyList<string> missing = MissingProperties.At(value, TypeInfo, path);
+            IReadOnlyList<(string Path, string Name)> missing = MissingProperties.At(value, TypeInfo, path);
             return missing.Count == 0
                 ? [(Name + path, ArgumentExpectations.Describe(Schema, path))]
-                : [.. missing.Select(property => ($"{Name}{path}.{property}", MissingPropertyMessage(property)))];
+                : [.. missing.Select(property => (Name + property.Path, MissingPropertyMessage(property.Name)))];
+        }
+        catch (NotSupportedException) when (MissingDiscriminator.Find(value, TypeInfo) is { } discriminator)
+        {
+            return [(Name + discriminator.Path, discriminator.Message)];
         }
         catch (Exception exception) when (exception is FormatException or OverflowException)
         {

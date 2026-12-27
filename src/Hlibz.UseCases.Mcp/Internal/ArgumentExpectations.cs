@@ -18,7 +18,7 @@ internal static class ArgumentExpectations
         At(schema, path) is { } found ? Expected(found) ?? Unknown : Unknown;
 
     // The schema at path: a property's under "properties", an item's under "items"; null when the
-    // schema doesn't say (a $ref, a property it doesn't list, a quoted name).
+    // schema doesn't say (a $ref, a property it doesn't list, a path that isn't followed).
     private static JsonObject? At(JsonObject? schema, string path) =>
         ArgumentPath.Parse(path)?.Aggregate(
             schema,

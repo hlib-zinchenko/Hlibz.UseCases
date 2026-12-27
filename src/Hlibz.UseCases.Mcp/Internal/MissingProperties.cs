@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Serialization.Metadata;
 
 namespace Hlibz.UseCases.Mcp.Internal;
@@ -14,9 +15,9 @@ internal static class MissingProperties
     /// <param name="typeInfo">How the argument is read.</param>
     /// <param name="path">The path of the object inside it, as a <see cref="JsonException.Path"/>
     /// after its <c>$</c>; empty for the argument itself.</param>
-    /// <returns>Their published names; empty when there is no object at the path, or it has them
-    /// all.</returns>
-    public static IReadOnlyList<string> At(JsonElement value, JsonTypeInfo typeInfo, string path)
+    /// <returns>Their own paths and published names; empty when there is no object at the path, or
+    /// it has them all.</returns>
+    public static IReadOnlyList<(string Path, string Name)> At(JsonElement value, JsonTypeInfo typeInfo, string path)
     {
         if (ArgumentPath.Parse(path) is not { } segments)
         {
@@ -24,75 +25,97 @@ internal static class MissingProperties
         }
 
         JsonElement current = value;
-        JsonTypeInfo? type = TypeInfoOf(typeInfo.Type, typeInfo.Options);
+        JsonTypeInfo? type = ReadTypes.Of(typeInfo.Type, typeInfo.Options);
+        StringBuilder found = new();
         foreach (ArgumentPath.Segment segment in segments)
         {
-            if (!TryStep(ref current, ref type, segment))
+            if (type is null)
             {
                 return [];
             }
+
+            type = ReadTypes.Chosen(current, type);
+            if (segment.Name is { } name)
+            {
+                if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(name, out current))
+                {
+                    return [];
+                }
+
+                type = ReadTypes.OfProperty(type, name);
+                found.Append(ArgumentPath.To(name));
+            }
+            else
+            {
+                if (UnreadableItem(current, type, segment.Index) is not { } index)
+                {
+                    return [];
+                }
+
+                current = current[index];
+                type = ReadTypes.Of(type.ElementType, type.Options);
+                found.Append(ArgumentPath.To(index));
+            }
         }
 
-        if (type is not { Kind: JsonTypeInfoKind.Object } || current.ValueKind != JsonValueKind.Object)
+        return type is null
+            ? []
+            : [.. LeftOut(current, ReadTypes.Chosen(current, type)).Select(name => ($"{found}{ArgumentPath.To(name)}", name))];
+    }
+
+    private static IEnumerable<string> LeftOut(JsonElement value, JsonTypeInfo type)
+    {
+        if (type.Kind != JsonTypeInfoKind.Object || value.ValueKind != JsonValueKind.Object)
         {
             return [];
         }
 
         HashSet<string> given = new(
-            current.EnumerateObject().Select(static property => property.Name),
-            Comparer(type));
-        return
-        [
-            .. type.Properties
-                .Where(property => property.IsRequired && !given.Contains(property.Name))
-                .Select(static property => property.Name),
-        ];
+            value.EnumerateObject().Select(static property => property.Name),
+            ReadTypes.NameComparer(type));
+        return type.Properties
+            .Where(property => property.IsRequired && !given.Contains(property.Name))
+            .Select(static property => property.Name);
     }
 
-    private static bool TryStep(ref JsonElement value, ref JsonTypeInfo? type, ArgumentPath.Segment segment)
+    // The position in the array of the item a path reports. System.Text.Json reports how many items
+    // the collection had by then: fewer than it read for a set given an item twice, more for a
+    // collection that had items of its own. The item there can be read then, so the one that can't
+    // be is looked for.
+    private static int? UnreadableItem(JsonElement array, JsonTypeInfo type, int reported)
     {
-        if (type is null)
+        if (array.ValueKind != JsonValueKind.Array
+            || type.ElementType is not { } elementType
+            || !type.Options.TryGetTypeInfo(elementType, out JsonTypeInfo? item))
+        {
+            return null;
+        }
+
+        int length = array.GetArrayLength();
+        if (reported < length && !CanRead(array[reported], item))
+        {
+            return reported;
+        }
+
+        int index = array.EnumerateArray().TakeWhile(value => CanRead(value, item)).Count();
+        if (index < length)
+        {
+            return index;
+        }
+
+        return reported < length ? reported : null;
+    }
+
+    private static bool CanRead(JsonElement value, JsonTypeInfo typeInfo)
+    {
+        try
+        {
+            _ = JsonSerializer.Deserialize(value, typeInfo);
+            return true;
+        }
+        catch (Exception exception) when (exception is JsonException or FormatException or OverflowException or NotSupportedException)
         {
             return false;
         }
-
-        Type? next;
-        if (segment.Name is { } name)
-        {
-            if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(name, out value))
-            {
-                return false;
-            }
-
-            next = type.Kind == JsonTypeInfoKind.Dictionary ? type.ElementType : PropertyType(type, name);
-        }
-        else
-        {
-            if (value.ValueKind != JsonValueKind.Array || segment.Index >= value.GetArrayLength())
-            {
-                return false;
-            }
-
-            value = value[segment.Index];
-            next = type.ElementType;
-        }
-
-        type = next is null ? null : TypeInfoOf(next, type.Options);
-        return type is not null;
     }
-
-    // Null for a property read by a converter of its own: what its type requires says nothing then.
-    private static Type? PropertyType(JsonTypeInfo type, string name)
-    {
-        StringComparer comparer = Comparer(type);
-        JsonPropertyInfo? found = type.Properties.FirstOrDefault(property => comparer.Equals(property.Name, name));
-        return found is { CustomConverter: null } ? found.PropertyType : null;
-    }
-
-    // A nullable struct is read as the struct, which has the properties.
-    private static JsonTypeInfo? TypeInfoOf(Type type, JsonSerializerOptions options) =>
-        options.TryGetTypeInfo(Nullable.GetUnderlyingType(type) ?? type, out JsonTypeInfo? typeInfo) ? typeInfo : null;
-
-    private static StringComparer Comparer(JsonTypeInfo type) =>
-        type.Options.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 }
