@@ -20,28 +20,36 @@ internal sealed record ToolArgument(string Name, bool IsRequired, JsonTypeInfo? 
     /// <param name="value">The value.</param>
     /// <returns>
     /// Where it can't be read (the argument's name, then the path inside it) and what was
-    /// expected there; <see langword="null"/> when it can be.
+    /// expected there: each required property an object leaves out, or the one value that can't
+    /// be read; empty when it can be.
     /// </returns>
-    public (string Key, string Message)? Read(JsonElement value)
+    public IReadOnlyList<(string Key, string Message)> Read(JsonElement value)
     {
         if (TypeInfo is null)
         {
-            return null;
+            return [];
         }
 
         try
         {
             _ = JsonSerializer.Deserialize(value, TypeInfo);
-            return null;
+            return [];
         }
         catch (JsonException exception)
         {
             string path = exception.Path is ['$', .. string rest] ? rest : string.Empty;
-            return (Name + path, ArgumentExpectations.Describe(Schema, path));
+            IReadOnlyList<string> missing = MissingProperties.At(value, TypeInfo, path);
+            return missing.Count == 0
+                ? [(Name + path, ArgumentExpectations.Describe(Schema, path))]
+                : [.. missing.Select(property => ($"{Name}{path}.{property}", MissingPropertyMessage(property)))];
         }
         catch (Exception exception) when (exception is FormatException or OverflowException)
         {
-            return (Name, ArgumentExpectations.Describe(Schema, string.Empty));
+            return [(Name, ArgumentExpectations.Describe(Schema, string.Empty))];
         }
     }
+
+    // Names the property as the serializer reads it: Hlibz.Results.Mcp puts the error's key through
+    // the naming policy, which rewrites a [JsonPropertyName] into a name the call can't use.
+    private static string MissingPropertyMessage(string property) => $"The property {property} is required.";
 }

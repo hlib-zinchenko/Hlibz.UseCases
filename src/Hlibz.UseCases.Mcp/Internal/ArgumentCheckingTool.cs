@@ -3,8 +3,8 @@ namespace Hlibz.UseCases.Mcp.Internal;
 /// <summary>
 /// A tool that reads each call's arguments before the MCP SDK binds them, and fails the call
 /// with <see cref="ValidationFailed"/> (keyed by the arguments' published names) when one is
-/// missing or can't be read as its parameter's type. Without it the SDK throws while binding,
-/// and the client gets a generic error it can't act on.
+/// missing, leaves out a required property or can't be read as its parameter's type. Without it
+/// the SDK throws while binding, and the client gets a generic error it can't act on.
 /// </summary>
 /// <param name="inner">The tool.</param>
 /// <param name="arguments">Its arguments.</param>
@@ -29,9 +29,12 @@ internal sealed class ArgumentCheckingTool(McpServerTool inner, IReadOnlyList<To
                     errors[argument.Name] = [ToolArgument.MissingMessage];
                 }
             }
-            else if (argument.Read(value) is ({ } key, { } message))
+            else
             {
-                errors[key] = [message];
+                foreach ((string key, string message) in argument.Read(value))
+                {
+                    errors[key] = [message];
+                }
             }
         }
 
