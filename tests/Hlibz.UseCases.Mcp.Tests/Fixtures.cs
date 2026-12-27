@@ -107,6 +107,13 @@ public sealed record TripPlan
     /// <summary>Gets the distinct days, each with its distinct stops.</summary>
     public IReadOnlySet<TripDay> Days { get; init; } = new HashSet<TripDay>();
 
+    /// <summary>Gets the distinct ratings.</summary>
+    public IReadOnlySet<int> Ratings { get; init; } = new HashSet<int>();
+
+    /// <summary>Gets the distinct prices, each a number or a text of one.</summary>
+    [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)]
+    public IReadOnlySet<int> Prices { get; init; } = new HashSet<int>();
+
     /// <summary>Gets the stops added to the one every trip has.</summary>
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public IList<TripStop> ExtraStops { get; } = [new TripStop { CityId = default, Nights = 1 }];

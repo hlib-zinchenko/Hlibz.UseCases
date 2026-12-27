@@ -380,6 +380,70 @@ public sealed class UseCaseToolsTests
     }
 
     [Fact]
+    public async Task Call_WithAMalformedValueInASetAfterARepeatedItem_KeysItByItsPositionInTheArray()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync(
+            "booked_stops",
+            Json($$"""[{{Stop}}, {{Stop}}, { "city_id": "{{Lviv}}", "nights": "two" }]"""));
+
+        Assert.Equal("plan.booked_stops[2].nights", error.Key);
+    }
+
+    [Fact]
+    public async Task Call_WithAMalformedItemInASetAfterARepeatedOne_KeysItByItsPositionInTheArray()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync("ratings", Json("""[1, 1, 2, "x"]"""));
+
+        Assert.Equal("plan.ratings[3]", error.Key);
+        Assert.Equal(["Expected an integer."], error.Value);
+    }
+
+    [Fact]
+    public async Task Call_WithAMalformedValueInASetInsideASet_KeysItByItsPositionInEach()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync(
+            "days",
+            Json($$"""[{ "number": 1 }, { "number": 1 }, { "number": 2, "stops": [{{Stop}}, {{Stop}}, 5] }]"""));
+
+        Assert.Equal("plan.days[2].stops[2]", error.Key);
+    }
+
+    [Fact]
+    public async Task Call_WithAMalformedValueForACollectionWithItemsOfItsOwn_KeysItByItsPositionInTheArray()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync("extra_stops", Json($$"""[{{Stop}}, 5, {{Stop}}]"""));
+
+        Assert.Equal("plan.extra_stops[1]", error.Key);
+    }
+
+    [Fact]
+    public async Task Call_WithNumbersReadFromTextInASet_DoesNotBlameOneOfThem()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync("prices", Json("""["1", 2, 2, "x"]"""));
+
+        Assert.NotEqual("plan.prices[0]", error.Key);
+    }
+
+    [Fact]
+    public async Task Call_WithAMalformedValueInAList_KeysItByItsPosition()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync(
+            "stops",
+            Json($$"""[{{Stop}}, {{Stop}}, { "city_id": 5, "nights": 1 }, 5]"""));
+
+        Assert.Equal("plan.stops[2].city_id", error.Key);
+    }
+
+    [Fact]
+    public async Task Call_WithAMalformedValueBelowAQuotedKey_KeepsTheKeyAsWritten()
+    {
+        KeyValuePair<string, string[]> error = await PlanErrorAsync(
+            "options_by_country", Json("""{ "St. Louis": { "is_refundable": 5 } }"""));
+
+        Assert.Equal("plan.options_by_country['St. Louis'].is_refundable", error.Key);
+    }
+
+    [Fact]
     public async Task Call_WithMissingPropertyOnlyTheDerivedTypeRequires_NamesIt()
     {
         KeyValuePair<string, string[]> error = await ErrorAsync(
